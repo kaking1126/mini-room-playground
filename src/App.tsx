@@ -1,0 +1,104 @@
+import { useEffect, useRef, useState } from 'react';
+import { HudOverlay } from './components/HudOverlay';
+import { getStyleMeta, TIME_PRESETS } from './data/styles';
+import { RoomEngine, type HoverInfo } from './scene/RoomEngine';
+import type {
+  HousingStyle,
+  InteractiveItemMeta,
+  PalettePreset,
+  TimeOfDay,
+  WeatherType,
+} from './types';
+
+export default function App() {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<RoomEngine | null>(null);
+
+  const [style, setStyle] = useState<HousingStyle>('japanese');
+  const [palette, setPalette] = useState<PalettePreset>(getStyleMeta('japanese').palettes[0]);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('sunset');
+  const [weather, setWeather] = useState<WeatherType>('clear');
+  const [items, setItems] = useState<InteractiveItemMeta[]>([]);
+  const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
+  const [focusedItem, setFocusedItem] = useState<InteractiveItemMeta | null>(null);
+  const [itemActive, setItemActive] = useState<Record<string, boolean>>({});
+  const [itemCycle, setItemCycle] = useState<Record<string, number>>({});
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!hostRef.current) return;
+    const engine = new RoomEngine(hostRef.current, 'japanese', {
+      onItemsChanged: setItems,
+      onHoverChange: setHoverInfo,
+      onFocusChange: setFocusedItem,
+      onItemStateChange: (states, cycles) => {
+        setItemActive(states);
+        setItemCycle(cycles);
+      },
+    });
+    engineRef.current = engine;
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const handleSelectStyle = (next: HousingStyle) => {
+    const firstPalette = getStyleMeta(next).palettes[0];
+    setStyle(next);
+    setPalette(firstPalette);
+    engineRef.current?.setStyle(next, firstPalette);
+  };
+
+  const handleSelectPalette = (next: PalettePreset) => {
+    setPalette(next);
+    engineRef.current?.setPalette(next);
+  };
+
+  const handleSelectTime = (next: TimeOfDay) => {
+    setTimeOfDay(next);
+    engineRef.current?.setTimeOfDay(next);
+  };
+
+  const handleSelectWeather = (next: WeatherType) => {
+    setWeather(next);
+    engineRef.current?.setWeather(next);
+  };
+
+  const bgPreset = TIME_PRESETS[timeOfDay];
+
+  return (
+    <div
+      className="app-shell"
+      style={{
+        background: `linear-gradient(180deg, ${bgPreset.bgTop} 0%, ${bgPreset.bgBottom} 100%)`,
+      }}
+    >
+      <div
+        ref={hostRef}
+        className={`canvas-host ${hoverInfo && !focusedItem ? 'hovering-item' : ''}`}
+      />
+      <HudOverlay
+        style={style}
+        palette={palette}
+        timeOfDay={timeOfDay}
+        weather={weather}
+        items={items}
+        focusedItem={focusedItem}
+        hoverInfo={hoverInfo}
+        itemActive={itemActive}
+        itemCycle={itemCycle}
+        drawerOpen={drawerOpen}
+        onToggleDrawer={() => setDrawerOpen((v) => !v)}
+        onSelectStyle={handleSelectStyle}
+        onSelectPalette={handleSelectPalette}
+        onSelectTime={handleSelectTime}
+        onSelectWeather={handleSelectWeather}
+        onFocusItem={(id) => engineRef.current?.focusItem(id)}
+        onExitFocus={() => engineRef.current?.exitFocus()}
+        onToggleItem={(id) => engineRef.current?.toggleItemActive(id)}
+        onCycleItem={(id) => engineRef.current?.cycleItemVariant(id)}
+      />
+    </div>
+  );
+}

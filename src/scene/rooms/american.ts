@@ -1,0 +1,531 @@
+import * as THREE from 'three';
+import type { InteractiveItemHandle, PalettePreset, RoomBuildResult } from '../../types';
+import { attachModel, createPolyHavenPBR } from '../assets';
+import {
+  createBox,
+  createIndoorOutdoorShell,
+  createRealisticFire,
+  createRoundedBox,
+  createSteamPlumeCluster,
+  createStringLights,
+  enableShadows,
+  INDOOR_CX,
+  OUTDOOR_CX,
+  PARTITION_X,
+} from '../helpers';
+import { createBrickPBR, createPlasterPBR, createStonePBR, createWoodPBR } from '../pbr';
+import { createWaterMaterial } from '../shaders';
+import { createRugTexture, createVinylLabelTexture, drawTVFrame } from '../textures';
+
+export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
+  const root = new THREE.Group();
+  const items: InteractiveItemHandle[] = [];
+
+  const floorMat = createPolyHavenPBR('herringbone_parquet', { repeatX: 2.5, repeatY: 2.5, colorTint: palette.floor, normalScale: 0.85 });
+  const deckMat = createPolyHavenPBR('wood_floor_deck', { repeatX: 2.2, repeatY: 2.8, colorTint: '#9e704c', normalScale: 1.05 });
+  const wallBackMat = createPolyHavenPBR('clay_plaster', { repeatX: 2.2, repeatY: 1.4, colorTint: palette.wall, normalScale: 0.65 });
+  const wallLeftMat = createPolyHavenPBR('clay_plaster', { repeatX: 2.2, repeatY: 1.4, colorTint: palette.wallSecondary, normalScale: 0.65 });
+  const woodMat = createWoodPBR(palette.wood, 5, 2, 2, 0.5);
+  const accentMat = new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 0.72 });
+  const rugMat = new THREE.MeshStandardMaterial({
+    map: createRugTexture(palette.rug, palette.accent, 'geometric'),
+    roughness: 0.94,
+  });
+  const baseMat = createWoodPBR(palette.base, 3, 2, 1, 0.7);
+  const rockMat = createStonePBR('#726f68', 1, 1);
+
+  const shell = createIndoorOutdoorShell({
+    indoorFloorMat: floorMat,
+    outdoorFloorMat: deckMat,
+    wallBackMat,
+    wallLeftMat,
+    baseMat,
+    trimMat: woodMat,
+    outdoorBackHeight: 1.25,
+  });
+  root.add(shell.group);
+
+  // Mid-century rug & sofa
+  root.add(createBox(3.4, 0.03, 2.6, rugMat, INDOOR_CX + 0.15, 0.015, 0.55));
+  // Real mid-century lounge chair beside the sofa area
+  attachModel('mid_century_lounge_chair', { targetHeight: 0.88, pos: [-4.25, 0, 0.78], rotY: 1.38, parent: root });
+  attachModel('potted_plant_02', { targetHeight: 0.95, pos: [-0.45, 0, 2.15], parent: root });
+
+  // Layered evergreen pine trees behind the cedar deck
+  const pineMat = new THREE.MeshStandardMaterial({ color: '#2b5236', roughness: 0.86 });
+  [
+    [OUTDOOR_CX + 1.45, -1.95, 1.0],
+    [OUTDOOR_CX + 0.35, -2.15, 0.82],
+    [OUTDOOR_CX + 1.65, 1.95, 0.92],
+  ].forEach(([px, pz, sc]) => {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * sc, 0.1 * sc, 0.95 * sc, 8), woodMat);
+    trunk.position.set(px, 0.45 * sc, pz);
+    const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.55 * sc, 1.15 * sc, 8), pineMat);
+    c1.position.set(px, 1.25 * sc, pz);
+    const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.42 * sc, 0.92 * sc, 8), pineMat);
+    c2.position.set(px, 1.85 * sc, pz);
+    c1.castShadow = true;
+    c2.castShadow = true;
+    root.add(trunk, c1, c2);
+  });
+
+  // Overhead warm deck string lights
+  const strings = createStringLights(
+    new THREE.Vector3(PARTITION_X + 0.1, 3.0, -2.35),
+    new THREE.Vector3(OUTDOOR_CX + 1.9, 2.88, 2.25),
+    7
+  );
+  root.add(strings.group);
+
+  // =========================================================================
+  // 1. INDOOR HERO: BRICK HEARTH FIREPLACE (YouTube-cozy flames!)
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-2.68, 0, -2.42);
+
+    const brickMat = createPolyHavenPBR('red_brick_03', { repeatX: 1.8, repeatY: 1.8, normalScale: 1.35 });
+    g.add(createRoundedBox(2.02, 0.16, 0.94, 0.02, brickMat, 0, 0.08, 0.12));
+    g.add(createRoundedBox(0.4, 1.26, 0.7, 0.02, brickMat, -0.72, 0.72, -0.02));
+    g.add(createRoundedBox(0.4, 1.26, 0.7, 0.02, brickMat, 0.72, 0.72, -0.02));
+    g.add(createBox(1.62, 2.28, 0.56, brickMat, 0, 2.46, -0.08));
+    // Thick live-edge walnut mantel beam
+    g.add(createRoundedBox(2.14, 0.16, 0.86, 0.025, woodMat, 0, 1.4, 0.02));
+    // Dark recessed firebox
+    g.add(createBox(1.06, 1.0, 0.36, new THREE.MeshStandardMaterial({ color: '#1b1716', roughness: 1 }), 0, 0.64, -0.14));
+
+    const fire = createRealisticFire({ scale: 1.1, baseIntensity: 5.9, lightDistance: 8.8, emberCount: 38 });
+    fire.group.position.set(0, 0.16, 0.06);
+    g.add(fire.group);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-fireplace',
+        name: 'Brick Hearth Fireplace',
+        shortLabel: 'Brick Hearth',
+        description: 'Textured red-brick cabin hearth blazing with multi-layered flames, glowing ember bed, and crackling sparks.',
+        icon: '🔥',
+        cameraPos: [-2.68, 0.88, -0.4],
+        cameraTarget: [-2.68, 0.58, -2.42],
+        actionLabelOn: 'Dim Hearth',
+        actionLabelOff: 'Ignite Fire',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        fire.update(elapsed, active, focused);
+      },
+    });
+  }
+
+  // =========================================================================
+  // 2. OUTDOOR HERO: STONE DECK FIREPIT
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(OUTDOOR_CX - 0.15, 0, 0.85);
+
+    // Real photorealistic stone fire pit model from Poly Haven
+    attachModel('stone_fire_pit', { targetSpan: 1.32, pos: [0, 0, 0], parent: g });
+    const fire = createRealisticFire({ scale: 0.78, baseIntensity: 4.8, lightDistance: 8.0, emberCount: 32 });
+    fire.group.position.y = 0.22;
+    g.add(fire.group);
+
+    // Pair of cozy Adirondack-inspired wooden deck chairs facing the firepit
+    [-1.35, 1.35].forEach((cx, idx) => {
+      const ch = new THREE.Group();
+      ch.position.set(cx, 0, -0.15);
+      ch.rotation.y = idx === 0 ? 1.1 : -1.1;
+      ch.add(createRoundedBox(0.62, 0.09, 0.6, 0.02, woodMat, 0, 0.34, 0));
+      const back = createRoundedBox(0.62, 0.68, 0.08, 0.02, woodMat, 0, 0.66, -0.26);
+      back.rotation.x = -0.28;
+      ch.add(back);
+      ch.add(createBox(0.08, 0.34, 0.55, woodMat, -0.28, 0.17, 0));
+      ch.add(createBox(0.08, 0.34, 0.55, woodMat, 0.28, 0.17, 0));
+      g.add(ch);
+    });
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-firepit',
+        name: 'Cedar Deck Firepit',
+        shortLabel: 'Deck Firepit',
+        description: 'Outdoor fieldstone firepit crackling under the pine trees and warm string lights.',
+        icon: '🏕️',
+        cameraPos: [OUTDOOR_CX - 0.1, 1.15, 3.05],
+        cameraTarget: [OUTDOOR_CX - 0.15, 0.38, 0.85],
+        actionLabelOn: 'Dim Firepit',
+        actionLabelOff: 'Light Firepit',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        fire.update(elapsed, active, focused);
+        strings.update(elapsed, active);
+      },
+    });
+  }
+
+  // =========================================================================
+  // 3. OUTDOOR: STEAMING CEDAR BARREL HOT TUB
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(OUTDOOR_CX + 0.1, 0, -1.25);
+
+    const tub = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.9, 0.72, 24), woodMat);
+    tub.position.y = 0.36;
+    const bandMat = new THREE.MeshStandardMaterial({ color: '#2b2d30', metalness: 0.85, roughness: 0.35 });
+    const band1 = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.025, 8, 28), bandMat);
+    band1.rotation.x = Math.PI / 2;
+    band1.position.y = 0.2;
+    const band2 = band1.clone();
+    band2.position.y = 0.56;
+    g.add(tub, band1, band2);
+
+    const waterMat = createWaterMaterial('#246a7a', '#70c4d4');
+    const water = new THREE.Mesh(new THREE.CircleGeometry(0.88, 24), waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = 0.68;
+    g.add(water);
+
+    const steam = createSteamPlumeCluster(5, 1.0, 1.25, '#f2f7fa');
+    steam.group.position.y = 0.68;
+    g.add(steam.group);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-hottub',
+        name: 'Cedar Hot Tub',
+        shortLabel: 'Hot Tub',
+        description: 'Steaming barrel hot tub nestled on the back deck beneath the evergreens.',
+        icon: '♨️',
+        cameraPos: [OUTDOOR_CX + 0.15, 1.65, 0.95],
+        cameraTarget: [OUTDOOR_CX + 0.1, 0.65, -1.25],
+        actionLabelOn: 'Calm Steam',
+        actionLabelOff: 'Boost Heat',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused, _cycle, timeOfDay) {
+        waterMat.uniforms.uTime.value = elapsed;
+        waterMat.uniforms.uSkyTint.value.set(
+          timeOfDay === 'sunset' ? '#ffba82' : timeOfDay === 'night' ? '#496394' : '#d8eeff'
+        );
+        steam.update(elapsed, active ? (focused ? 0.58 : 0.42) : 0.06);
+      },
+    });
+  }
+
+  // =========================================================================
+  // 4. INDOOR: COFFEE TABLE & MUG
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-2.65, 0, 0.78);
+
+    // Real modern coffee table model from Poly Haven
+    attachModel('modern_coffee_table_01', { targetSpan: 1.35, pos: [0, 0, 0], rotY: Math.PI / 2, parent: g });
+    const mug = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.065, 0.12, 14),
+      new THREE.MeshStandardMaterial({ color: '#e6dfd3', roughness: 0.3 })
+    );
+    mug.position.set(0.18, 0.48, -0.18);
+    const candle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.075, 0.075, 0.11, 14),
+      new THREE.MeshStandardMaterial({ color: '#d87a4a', roughness: 0.48 })
+    );
+    candle.position.set(-0.18, 0.48, 0.24);
+    const wick = new THREE.Mesh(
+      new THREE.SphereGeometry(0.032, 8, 8),
+      new THREE.MeshBasicMaterial({ color: '#ffd97d' })
+    );
+    wick.position.set(-0.18, 0.56, 0.24);
+    g.add(mug, candle, wick);
+
+    const steam = createSteamPlumeCluster(2, 0.22, 0.48, '#ffffff');
+    steam.group.position.set(0.18, 0.56, -0.18);
+    g.add(steam.group);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-coffee',
+        name: 'Coffee Table & Mug',
+        shortLabel: 'Coffee Mug',
+        description: 'Walnut mid-century coffee table with a fresh pour-over brew and glowing candle.',
+        icon: '☕',
+        cameraPos: [-1.45, 1.05, 1.65],
+        cameraTarget: [-2.65, 0.56, 0.78],
+        actionLabelOn: 'Cool Brew',
+        actionLabelOff: 'Fresh Brew',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        steam.update(elapsed, active ? (focused ? 0.65 : 0.4) : 0);
+        wick.visible = active;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 5. INDOOR: ARC FLOOR LAMP
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-4.35, 0, -1.05);
+
+    const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a654', metalness: 0.86, roughness: 0.24 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.08, 18), new THREE.MeshStandardMaterial({ color: '#2b2d30' }));
+    base.position.y = 0.04;
+    g.add(base);
+    g.add(createBox(0.045, 2.05, 0.045, brassMat, 0, 1.06, 0));
+    g.add(createBox(0.85, 0.045, 0.045, brassMat, 0.42, 2.06, 0));
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 18, 1, true), brassMat);
+    shade.position.set(0.82, 1.94, 0);
+    (shade.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff2cc', emissive: '#ffcf6b', emissiveIntensity: 1.9 });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), bulbMat);
+    bulb.position.set(0.82, 1.88, 0);
+    const light = new THREE.PointLight('#ffd27d', 2.4, 7.0, 1.5);
+    light.position.set(0.82, 1.78, 0);
+    g.add(shade, bulb, light);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-lamp',
+        name: 'Arc Floor Lamp',
+        shortLabel: 'Arc Lamp',
+        description: 'Iconic brass mid-century arc lamp arching warmly over the sofa.',
+        icon: '💡',
+        cameraPos: [-2.45, 1.85, 0.35],
+        cameraTarget: [-3.85, 1.68, -1.05],
+        actionLabelOn: 'Switch Off',
+        actionLabelOff: 'Switch On',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, _elapsed, active, focused) {
+        bulbMat.emissiveIntensity = active ? (focused ? 2.4 : 1.85) : 0.05;
+        light.intensity = active ? (focused ? 3.2 : 2.4) : 0;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 6. INDOOR: TURNTABLE & VINYL CONSOLE
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-0.55, 0, -1.55);
+
+    // Real modern wooden cabinet console from Poly Haven
+    attachModel('modern_wooden_cabinet', { targetSpan: 1.38, pos: [0, 0, 0], parent: g });
+
+    g.add(createBox(0.56, 0.08, 0.42, new THREE.MeshStandardMaterial({ color: '#242529' }), -0.22, 0.86, 0));
+    const record = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.16, 0.015, 24),
+      new THREE.MeshStandardMaterial({ map: createVinylLabelTexture(palette.accent), roughness: 0.25 })
+    );
+    record.position.set(-0.22, 0.91, 0);
+    g.add(record);
+
+    const eqBars: THREE.Mesh[] = [];
+    for (let i = 0; i < 5; i++) {
+      const bar = createBox(
+        0.045,
+        0.22,
+        0.045,
+        new THREE.MeshStandardMaterial({ color: '#61d0a8', emissive: '#3ea37e', emissiveIntensity: 0.9 }),
+        0.18 + i * 0.07,
+        0.92,
+        0
+      );
+      eqBars.push(bar);
+      g.add(bar);
+    }
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-turntable',
+        name: 'Turntable Console',
+        shortLabel: 'Turntable',
+        description: 'Walnut hi-fi credenza spinning a jazz LP with bouncing equalizer bars.',
+        icon: '🎶',
+        cameraPos: [-0.95, 1.38, -0.15],
+        cameraTarget: [-0.55, 0.92, -1.55],
+        actionLabelOn: 'Pause Record',
+        actionLabelOff: 'Play Record',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(dt, elapsed, active) {
+        if (active) record.rotation.y -= dt * 2.5;
+        eqBars.forEach((b, i) => {
+          const s = active ? 0.35 + Math.abs(Math.sin(elapsed * 6.5 + i * 1.1)) * 1.15 : 0.15;
+          b.scale.y = s;
+          b.position.y = 0.82 + s * 0.11;
+        });
+      },
+    });
+  }
+
+  // =========================================================================
+  // 7. INDOOR: RETRO TV
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-0.65, 0, 1.35);
+    g.rotation.y = -0.68;
+
+    g.add(createRoundedBox(0.92, 0.66, 0.56, 0.025, woodMat, 0, 0.66, 0));
+    [
+      [-0.36, -0.18],
+      [0.36, -0.18],
+      [-0.36, 0.18],
+      [0.36, 0.18],
+    ].forEach(([lx, lz]) => g.add(createBox(0.06, 0.34, 0.06, woodMat, lx, 0.17, lz)));
+
+    const tvCanvas = document.createElement('canvas');
+    tvCanvas.width = 256;
+    tvCanvas.height = 192;
+    const tvCtx = tvCanvas.getContext('2d')!;
+    const tvTex = new THREE.CanvasTexture(tvCanvas);
+    tvTex.colorSpace = THREE.SRGBColorSpace;
+    const screenMat = new THREE.MeshStandardMaterial({
+      map: tvTex,
+      emissiveMap: tvTex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.9,
+      roughness: 0.22,
+    });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.5), screenMat);
+    screen.position.set(-0.05, 0.66, 0.285);
+    g.add(screen);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-tv',
+        name: 'Retro Console TV',
+        shortLabel: 'Retro TV',
+        description: 'Classic walnut television cycling through cozy sunset, aquarium, and lo-fi channels.',
+        icon: '📺',
+        cameraPos: [-1.85, 1.02, 2.55],
+        cameraTarget: [-0.65, 0.68, 1.35],
+        actionLabelOn: 'Next Channel',
+        actionLabelOff: 'Next Channel',
+        defaultActive: true,
+        cycleCount: 3,
+        cycleLabels: ['Sunset Bay', 'Aquarium', 'Lo-Fi Bars'],
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, _focused, cycleIndex) {
+        if (active) {
+          drawTVFrame(tvCtx, cycleIndex, elapsed);
+          tvTex.needsUpdate = true;
+        }
+        screenMat.emissiveIntensity = active ? 0.95 : 0.05;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 8. INDOOR: GUITAR & NEON SIGN
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-4.65, 0, 2.25);
+    g.rotation.y = Math.PI / 2;
+
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.22, 0.1, 18),
+      new THREE.MeshStandardMaterial({ color: '#d48d46', roughness: 0.34 })
+    );
+    body.rotation.x = Math.PI / 2;
+    body.position.set(0, 0.42, 0.15);
+    const neck = createBox(0.06, 0.62, 0.04, woodMat, 0, 0.84, 0.15);
+    g.add(body, neck);
+
+    const neonMat = new THREE.MeshStandardMaterial({
+      color: '#ff90c0',
+      emissive: '#ff4f9a',
+      emissiveIntensity: 1.9,
+      roughness: 0.2,
+    });
+    const neonRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.022, 8, 28), neonMat);
+    neonRing.position.set(0, 1.95, 0.02);
+    const neonLight = new THREE.PointLight('#ff5fa8', 1.6, 4.5, 1.8);
+    neonLight.position.set(0, 1.95, 0.3);
+    g.add(neonRing, neonLight);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-guitar',
+        name: 'Guitar & Neon Sign',
+        shortLabel: 'Guitar & Neon',
+        description: 'Spruce acoustic guitar beneath a glowing retro cabin neon ring.',
+        icon: '🎸',
+        cameraPos: [-3.05, 1.38, 2.25],
+        cameraTarget: [-4.65, 1.25, 2.25],
+        actionLabelOn: 'Neon Off',
+        actionLabelOff: 'Neon On',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active) {
+        const pulse = 0.92 + Math.sin(elapsed * 4.5) * 0.08;
+        neonMat.emissiveIntensity = active ? 1.95 * pulse : 0.08;
+        neonLight.intensity = active ? 1.6 * pulse : 0;
+      },
+    });
+  }
+
+  return {
+    root,
+    items,
+    windowAnchor: { position: [OUTDOOR_CX, 1.6, -2.8], normal: 'back', width: 4.4, height: 2.0 },
+    applyPalette(p) {
+      wallBackMat.color.set(p.wall);
+      wallLeftMat.color.set(p.wallSecondary);
+      woodMat.color.set(p.wood);
+      accentMat.color.set(p.accent);
+      baseMat.color.set(p.base);
+    },
+    setWindowBackdrop() {},
+    update(_dt, elapsed, time, weather) {
+      shell.outdoorWeather.update(elapsed, time, weather);
+    },
+  };
+}

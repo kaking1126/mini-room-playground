@@ -1,0 +1,521 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { TIME_PRESETS } from '../data/styles';
+import type { TimeOfDay, WeatherType } from '../types';
+import { createBarkPBR } from './pbr';
+import { createEmberBedMaterial, createFlameMaterial, createSteamMaterial } from './shaders';
+
+/** Combined indoor + outdoor cutaway diorama dimensions */
+export const INDOOR_W = 5.6;
+export const OUTDOOR_W = 4.6;
+export const TOTAL_W = INDOOR_W + OUTDOOR_W; // 10.2
+export const DIORAMA_D = 5.8;
+export const WALL_H = 3.55;
+export const WALL_T = 0.24;
+
+/** Indoor floor spans x in [-5.1, +0.5], Outdoor spans x in [+0.5, +5.1] */
+export const INDOOR_CX = -TOTAL_W / 2 + INDOOR_W / 2; // -2.3
+export const PARTITION_X = -TOTAL_W / 2 + INDOOR_W; // +0.5
+export const OUTDOOR_CX = PARTITION_X + OUTDOOR_W / 2; // +2.8
+
+export function enableShadows(obj: THREE.Object3D, cast = true, receive = true): void {
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = cast;
+      child.receiveShadow = receive;
+    }
+  });
+}
+
+export function createBox(
+  w: number,
+  h: number,
+  d: number,
+  material: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+export function createRoundedBox(
+  w: number,
+  h: number,
+  d: number,
+  radius: number,
+  material: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+  segments = 3
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, segments, radius), material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Builds a realistic multi-part indoor + outdoor architectural cutaway shell */
+export interface IndoorOutdoorShellHandle {
+  group: THREE.Group;
+  outdoorWeather: OutdoorWeatherHandle;
+}
+
+export function createIndoorOutdoorShell(options: {
+  indoorFloorMat: THREE.Material;
+  outdoorFloorMat: THREE.Material;
+  wallBackMat: THREE.Material;
+  wallLeftMat: THREE.Material;
+  baseMat: THREE.Material;
+  trimMat: THREE.Material;
+  outdoorBackHeight?: number;
+  partitionDoorOpenable?: boolean;
+}): IndoorOutdoorShellHandle {
+  const group = new THREE.Group();
+  const halfD = DIORAMA_D / 2;
+
+  // Solid architectural cutaway plinth beneath y=0
+  const baseSlab = createRoundedBox(TOTAL_W + 0.56, 0.38, DIORAMA_D + 0.56, 0.06, options.baseMat, 0, -0.22, 0);
+  const plinthLip = createRoundedBox(TOTAL_W + 0.72, 0.1, DIORAMA_D + 0.72, 0.03, options.baseMat, 0, -0.42, 0);
+  group.add(baseSlab, plinthLip);
+
+  // Indoor floor
+  const inFloor = createBox(INDOOR_W, 0.08, DIORAMA_D, options.indoorFloorMat, INDOOR_CX, -0.04, 0);
+  inFloor.castShadow = false;
+  group.add(inFloor);
+
+  // Outdoor ground/terrace floor (slightly recessed step down for realism)
+  const outFloor = createBox(OUTDOOR_W, 0.08, DIORAMA_D, options.outdoorFloorMat, OUTDOOR_CX, -0.09, 0);
+  outFloor.castShadow = false;
+  group.add(outFloor);
+
+  // Back wall for indoor sector
+  group.add(
+    createBox(INDOOR_W + WALL_T, WALL_H, WALL_T, options.wallBackMat, INDOOR_CX - WALL_T / 2, WALL_H / 2, -halfD - WALL_T / 2)
+  );
+  // Left wall for indoor sector
+  group.add(
+    createBox(WALL_T, WALL_H, DIORAMA_D, options.wallLeftMat, -TOTAL_W / 2 - WALL_T / 2, WALL_H / 2, 0)
+  );
+
+  // Low garden wall / privacy fence along back of outdoor sector
+  const gardenWallH = options.outdoorBackHeight ?? 1.45;
+  group.add(
+    createBox(OUTDOOR_W, gardenWallH, 0.2, options.wallBackMat, OUTDOOR_CX, gardenWallH / 2 - 0.05, -halfD - 0.1)
+  );
+  group.add(
+    createBox(OUTDOOR_W + 0.08, 0.09, 0.28, options.trimMat, OUTDOOR_CX, gardenWallH - 0.02, -halfD - 0.1)
+  );
+
+  // Indoor baseboards & top wall cap trim
+  group.add(createBox(INDOOR_W, 0.14, 0.05, options.trimMat, INDOOR_CX, 0.07, -halfD + 0.025));
+  group.add(createBox(0.05, 0.14, DIORAMA_D, options.trimMat, -TOTAL_W / 2 + 0.025, 0.07, 0));
+  group.add(
+    createBox(INDOOR_W + WALL_T + 0.08, 0.1, WALL_T + 0.08, options.trimMat, INDOOR_CX - WALL_T / 2, WALL_H + 0.05, -halfD - WALL_T / 2)
+  );
+  group.add(
+    createBox(WALL_T + 0.08, 0.1, DIORAMA_D + 0.08, options.trimMat, -TOTAL_W / 2 - WALL_T / 2, WALL_H + 0.05, 0)
+  );
+
+  // Corner pillar & partition header separating indoor and outdoor sectors
+  group.add(createBox(0.22, WALL_H + 0.08, 0.22, options.trimMat, PARTITION_X, WALL_H / 2, -halfD));
+  group.add(createBox(0.22, WALL_H + 0.08, 0.22, options.trimMat, PARTITION_X, WALL_H / 2, halfD - 0.12));
+  group.add(createBox(0.2, 0.36, DIORAMA_D, options.wallBackMat, PARTITION_X, WALL_H - 0.18, 0));
+  group.add(createBox(0.24, 0.09, DIORAMA_D + 0.06, options.trimMat, PARTITION_X, WALL_H - 0.36, 0));
+  // Wooden threshold step between indoor & outdoor
+  group.add(createBox(0.32, 0.06, DIORAMA_D, options.trimMat, PARTITION_X, -0.02, 0));
+
+  // Weather system spanning the entire outdoor sector
+  const outdoorWeather = createOutdoorWeather(OUTDOOR_CX, OUTDOOR_W, DIORAMA_D);
+  group.add(outdoorWeather.group);
+
+  return { group, outdoorWeather };
+}
+
+/** Live outdoor Rain / Snow falling across the whole outdoor garden sector */
+export interface OutdoorWeatherHandle {
+  group: THREE.Group;
+  update: (elapsed: number, timeOfDay: TimeOfDay, weather: WeatherType) => void;
+}
+
+export function createOutdoorWeather(cx: number, width: number, depth: number): OutdoorWeatherHandle {
+  const group = new THREE.Group();
+  group.position.set(cx, 0, 0);
+
+  // Rain streaks
+  const rainCount = 150;
+  const rainPos = new Float32Array(rainCount * 6);
+  const rainSeeds = new Float32Array(rainCount * 3);
+  for (let i = 0; i < rainCount; i++) {
+    rainSeeds[i * 3] = (Math.random() - 0.5) * width;
+    rainSeeds[i * 3 + 1] = Math.random() * 4.4;
+    rainSeeds[i * 3 + 2] = (Math.random() - 0.5) * depth;
+  }
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rainMat = new THREE.LineBasicMaterial({ color: '#c4e0ff', transparent: true, opacity: 0.55 });
+  const rain = new THREE.LineSegments(rainGeo, rainMat);
+  rain.visible = false;
+  group.add(rain);
+
+  // Snowflakes
+  const snowCount = 140;
+  const snowPos = new Float32Array(snowCount * 3);
+  const snowSeeds = new Float32Array(snowCount * 3);
+  for (let i = 0; i < snowCount; i++) {
+    snowSeeds[i * 3] = (Math.random() - 0.5) * width;
+    snowSeeds[i * 3 + 1] = Math.random() * 4.4;
+    snowSeeds[i * 3 + 2] = (Math.random() - 0.5) * depth;
+  }
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+  const snowMat = new THREE.PointsMaterial({ color: '#f5f9ff', size: 0.08, transparent: true, opacity: 0.88 });
+  const snow = new THREE.Points(snowGeo, snowMat);
+  snow.visible = false;
+  group.add(snow);
+
+  // Clear-weather sunlit floating dust motes / fireflies at night
+  const moteCount = 32;
+  const motePos = new Float32Array(moteCount * 3);
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    color: '#ffe8a8',
+    size: 0.075,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const motes = new THREE.Points(moteGeo, moteMat);
+  group.add(motes);
+
+  return {
+    group,
+    update(elapsed, timeOfDay, weather) {
+      rain.visible = weather === 'rain';
+      snow.visible = weather === 'snow';
+      motes.visible = weather === 'clear';
+
+      if (weather === 'rain') {
+        const attr = rainGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < rainCount; i++) {
+          const sx = rainSeeds[i * 3];
+          const sy = rainSeeds[i * 3 + 1];
+          const sz = rainSeeds[i * 3 + 2];
+          const y = 4.2 - ((elapsed * 6.5 + sy) % 4.2);
+          const x = sx - ((elapsed * 0.6 + sy) % 0.25);
+          attr.setXYZ(i * 2, x, y, sz);
+          attr.setXYZ(i * 2 + 1, x - 0.05, y - 0.3, sz);
+        }
+        attr.needsUpdate = true;
+      } else if (weather === 'snow') {
+        const attr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < snowCount; i++) {
+          const sx = snowSeeds[i * 3];
+          const sy = snowSeeds[i * 3 + 1];
+          const sz = snowSeeds[i * 3 + 2];
+          const y = 4.2 - ((elapsed * 0.75 + sy) % 4.2);
+          const x = sx + Math.sin(elapsed * 1.2 + sy * 3.0) * 0.18;
+          attr.setXYZ(i, x, y, sz);
+        }
+        attr.needsUpdate = true;
+      } else {
+        moteMat.color.set(timeOfDay === 'night' ? '#ffda78' : TIME_PRESETS[timeOfDay].keyColor);
+        moteMat.opacity = timeOfDay === 'night' ? 0.92 : 0.48;
+        const attr = moteGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < moteCount; i++) {
+          const a = elapsed * (0.28 + (i % 5) * 0.06) + i * 1.4;
+          attr.setXYZ(
+            i,
+            Math.sin(a * 0.8 + i) * (width * 0.42),
+            0.55 + ((i * 0.37 + Math.sin(a) * 0.35) % 2.4),
+            Math.cos(a * 0.7 + i * 2) * (depth * 0.4)
+          );
+        }
+        attr.needsUpdate = true;
+      }
+    },
+  };
+}
+
+/**
+ * YouTube-grade cozy animated fireplace core:
+ * - Split bark logs arranged over a cast-iron grate
+ * - Pulsing red-orange shader ember bed
+ * - 6 overlapping angled FBM flame planes with independent seeds
+ * - Floating glowing sparks / embers with additive bloom
+ * - Realistic multi-frequency flickering PointLight
+ */
+export interface FireClusterHandle {
+  group: THREE.Group;
+  light: THREE.PointLight;
+  update: (elapsed: number, active: boolean, focused: boolean) => void;
+}
+
+export function createRealisticFire(options: {
+  scale?: number;
+  baseIntensity?: number;
+  lightDistance?: number;
+  emberCount?: number;
+  withLogs?: boolean;
+}): FireClusterHandle {
+  const scale = options.scale ?? 1;
+  const group = new THREE.Group();
+
+  // Pulsing ash/ember bed
+  const emberBedMat = createEmberBedMaterial();
+  const emberBed = new THREE.Mesh(
+    new THREE.CircleGeometry(0.46 * scale, 24),
+    emberBedMat
+  );
+  emberBed.rotation.x = -Math.PI / 2;
+  emberBed.position.y = 0.02;
+  group.add(emberBed);
+
+  // Stacked split logs + cast-iron grate
+  if (options.withLogs !== false) {
+    const barkMat = createBarkPBR();
+    const logConfigs: Array<{ x: number; y: number; z: number; rx: number; ry: number; rz: number; len: number }> = [
+      { x: -0.05, y: 0.09, z: 0.04, rx: 0, ry: 0.18, rz: Math.PI / 2, len: 0.72 },
+      { x: 0.06, y: 0.11, z: -0.08, rx: 0.08, ry: -0.25, rz: Math.PI / 2, len: 0.68 },
+      { x: -0.08, y: 0.19, z: -0.02, rx: 0, ry: 0.58, rz: 1.24, len: 0.58 },
+      { x: 0.12, y: 0.18, z: 0.02, rx: 0, ry: -0.62, rz: -1.26, len: 0.54 },
+    ];
+    logConfigs.forEach((cfg) => {
+      const log = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055 * scale, 0.068 * scale, cfg.len * scale, 10),
+        barkMat
+      );
+      log.position.set(cfg.x * scale, cfg.y * scale, cfg.z * scale);
+      log.rotation.set(cfg.rx, cfg.ry, cfg.rz);
+      log.castShadow = true;
+      group.add(log);
+    });
+
+    const ironMat = new THREE.MeshStandardMaterial({ color: '#1b1c20', metalness: 0.82, roughness: 0.48 });
+    for (let i = -2; i <= 2; i++) {
+      const bar = createBox(0.025 * scale, 0.028 * scale, 0.42 * scale, ironMat, i * 0.14 * scale, 0.05 * scale, 0.04 * scale);
+      group.add(bar);
+    }
+    group.add(createBox(0.72 * scale, 0.03 * scale, 0.03 * scale, ironMat, 0, 0.06 * scale, 0.22 * scale));
+  }
+
+  // 6 volumetric-feeling overlapping flame tongues
+  const flameMats: THREE.ShaderMaterial[] = [];
+  const planeGeo = new THREE.PlaneGeometry(0.72 * scale, 0.88 * scale, 8, 12);
+  const angles = [0, 0.52, -0.52, 1.04, -1.04, Math.PI / 2];
+  angles.forEach((ang, idx) => {
+    const mat = createFlameMaterial();
+    mat.uniforms.uSeed.value = idx * 2.17;
+    flameMats.push(mat);
+    const mesh = new THREE.Mesh(planeGeo, mat);
+    mesh.position.set(
+      (idx % 2 === 0 ? -0.05 : 0.05) * scale,
+      0.38 * scale,
+      ((idx % 3) - 1) * 0.04 * scale
+    );
+    mesh.rotation.y = ang;
+    const hScale = idx < 2 ? 1.08 : idx < 4 ? 0.92 : 0.82;
+    mesh.scale.set(idx < 2 ? 1.0 : 0.86, hScale, 1);
+    group.add(mesh);
+  });
+
+  // Soft rising sparks / glowing embers
+  const emberCount = options.emberCount ?? 36;
+  const emberPos = new Float32Array(emberCount * 3);
+  const emberSeeds = new Float32Array(emberCount * 3);
+  for (let i = 0; i < emberCount; i++) {
+    emberSeeds[i * 3] = (Math.random() - 0.5) * 0.55 * scale;
+    emberSeeds[i * 3 + 1] = 0.5 + Math.random() * 0.95;
+    emberSeeds[i * 3 + 2] = Math.random() * Math.PI * 2;
+  }
+  const emberGeo = new THREE.BufferGeometry();
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  const emberMat = new THREE.PointsMaterial({
+    color: '#ffcf6b',
+    size: 0.048 * scale,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const embers = new THREE.Points(emberGeo, emberMat);
+  group.add(embers);
+
+  // Warm flickering PointLight illuminating the entire hearth & room
+  const baseInt = options.baseIntensity ?? 5.5;
+  const light = new THREE.PointLight('#ff8c38', baseInt, options.lightDistance ?? 8.5, 1.45);
+  light.position.set(0, 0.52 * scale, 0.35 * scale);
+  group.add(light);
+
+  let level = 1;
+
+  return {
+    group,
+    light,
+    update(elapsed, active, focused) {
+      const target = active ? (focused ? 1.24 : 1.0) : 0.0;
+      level += (target - level) * 0.09;
+
+      emberBedMat.uniforms.uTime.value = elapsed;
+      emberBedMat.uniforms.uIntensity.value = active ? (focused ? 1.35 : 1.0) : 0.05;
+
+      flameMats.forEach((m, idx) => {
+        m.uniforms.uTime.value = elapsed * (0.95 + idx * 0.04);
+        m.uniforms.uIntensity.value = level * (idx < 2 ? 1.0 : 0.85);
+      });
+
+      const pos = emberGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < emberCount; i++) {
+        const x0 = emberSeeds[i * 3];
+        const spd = emberSeeds[i * 3 + 1];
+        const ph = emberSeeds[i * 3 + 2];
+        const y = ((elapsed * spd * 0.65 + ph) % 1.35) * scale;
+        const sway = Math.sin(elapsed * 2.8 + ph * 2.5) * 0.16 * scale;
+        pos.setXYZ(i, x0 + sway, 0.15 * scale + y, Math.cos(elapsed * 2.1 + ph) * 0.12 * scale);
+      }
+      pos.needsUpdate = true;
+      embers.visible = level > 0.06;
+      emberMat.opacity = level * (focused ? 1 : 0.82);
+
+      // Authentic multi-harmonic fireplace flash
+      const flicker =
+        0.78 +
+        Math.sin(elapsed * 11.4) * 0.13 +
+        Math.sin(elapsed * 23.7) * 0.09 +
+        Math.cos(elapsed * 6.3) * 0.08 +
+        Math.sin(elapsed * 37.1) * 0.04;
+      light.intensity = baseInt * level * flicker * (focused ? 1.32 : 1.0);
+    },
+  };
+}
+
+/** Creates a stack of soft curling steam planes (great for hot springs, tea & coffee) */
+export function createSteamPlumeCluster(
+  count: number,
+  radius: number,
+  height: number,
+  tintHex = '#eef4ff'
+): { group: THREE.Group; update: (elapsed: number, opacity: number) => void } {
+  const group = new THREE.Group();
+  const mats: THREE.ShaderMaterial[] = [];
+  for (let i = 0; i < count; i++) {
+    const mat = createSteamMaterial(tintHex);
+    mats.push(mat);
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(radius * 0.9, height, 4, 10),
+      mat
+    );
+    const ang = (i / count) * Math.PI * 2;
+    plane.position.set(Math.cos(ang) * radius * 0.25, height * 0.5, Math.sin(ang) * radius * 0.25);
+    plane.rotation.y = ang * 0.85;
+    group.add(plane);
+  }
+  return {
+    group,
+    update(elapsed, opacity) {
+      mats.forEach((m, i) => {
+        m.uniforms.uTime.value = elapsed + i * 1.37;
+        m.uniforms.uOpacity.value = opacity;
+      });
+    },
+  };
+}
+
+/** Realistic organic rock cluster for hot springs, ponds & firepits */
+export function createRockRing(
+  count: number,
+  radiusX: number,
+  radiusZ: number,
+  material: THREE.Material,
+  scaleBase = 0.28
+): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + Math.sin(i * 3.1) * 0.08;
+    const rx = Math.cos(a) * radiusX;
+    const rz = Math.sin(a) * radiusZ;
+    const r = scaleBase * (0.78 + ((i * 7) % 5) * 0.11);
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), material);
+    rock.scale.set(1.15 + (i % 3) * 0.18, 0.58 + (i % 2) * 0.2, 0.95 + ((i + 1) % 3) * 0.14);
+    rock.position.set(rx, r * 0.36, rz);
+    rock.rotation.set((i % 3) * 0.2, a, (i % 2) * 0.15);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    g.add(rock);
+  }
+  return g;
+}
+
+/** Warm glowing outdoor string lights strung between two anchor points */
+export function createStringLights(
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+  count: number
+): { group: THREE.Group; update: (elapsed: number, active: boolean) => void } {
+  const group = new THREE.Group();
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    const p = new THREE.Vector3().lerpVectors(start, end, t);
+    p.y -= Math.sin(t * Math.PI) * 0.38;
+    points.push(p);
+  }
+  const curve = new THREE.CatmullRomCurve3(points);
+  const wire = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 20, 0.014, 6, false),
+    new THREE.MeshStandardMaterial({ color: '#1b1d21', roughness: 0.8 })
+  );
+  group.add(wire);
+
+  const bulbMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d6',
+    emissive: '#ffbe63',
+    emissiveIntensity: 1.9,
+    roughness: 0.2,
+  });
+  for (let i = 1; i <= count; i++) {
+    const t = i / (count + 1);
+    const p = curve.getPoint(t);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), bulbMat);
+    bulb.position.copy(p).add(new THREE.Vector3(0, -0.06, 0));
+    group.add(bulb);
+  }
+  const mid = curve.getPoint(0.5);
+  const light = new THREE.PointLight('#ffcb77', 2.4, 7.5, 1.5);
+  light.position.copy(mid).add(new THREE.Vector3(0, -0.25, 0));
+  group.add(light);
+
+  return {
+    group,
+    update(elapsed, active) {
+      const p = 0.94 + Math.sin(elapsed * 2.2) * 0.06;
+      bulbMat.emissiveIntensity = active ? 1.9 * p : 0.06;
+      light.intensity = active ? 2.4 * p : 0;
+    },
+  };
+}
+
+/** Disposes geometries and materials recursively when swapping rooms */
+export function disposeObject(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
+      obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((m) => {
+        if (!m) return;
+        for (const val of Object.values(m)) {
+          if (val instanceof THREE.Texture) val.dispose();
+        }
+        m.dispose();
+      });
+    }
+  });
+}

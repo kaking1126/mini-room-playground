@@ -1,0 +1,491 @@
+import * as THREE from 'three';
+import type { InteractiveItemHandle, PalettePreset, RoomBuildResult } from '../../types';
+import { attachModel, createPolyHavenPBR } from '../assets';
+import {
+  createBox,
+  createIndoorOutdoorShell,
+  createRealisticFire,
+  createRoundedBox,
+  createSteamPlumeCluster,
+  enableShadows,
+  INDOOR_CX,
+  OUTDOOR_CX,
+  OUTDOOR_W,
+  PARTITION_X,
+} from '../helpers';
+import { createPlasterPBR, createStonePBR, createWoodPBR } from '../pbr';
+import { createWaterMaterial } from '../shaders';
+import { createInkScreenTexture, createRugTexture } from '../textures';
+
+export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
+  const root = new THREE.Group();
+  const items: InteractiveItemHandle[] = [];
+
+  const floorMat = createPolyHavenPBR('herringbone_parquet', { repeatX: 2.5, repeatY: 2.5, colorTint: palette.floor, normalScale: 0.9 });
+  const courtyardStone = createPolyHavenPBR('concrete_floor_worn_001', { repeatX: 2.4, repeatY: 2.4, colorTint: '#9c988d', normalScale: 1.1 });
+  const wallBackMat = createPolyHavenPBR('clay_plaster', { repeatX: 2.2, repeatY: 1.4, colorTint: palette.wall, normalScale: 0.7 });
+  const wallLeftMat = createPolyHavenPBR('clay_plaster', { repeatX: 2.2, repeatY: 1.4, colorTint: palette.wallSecondary, normalScale: 0.7 });
+  const woodMat = createWoodPBR(palette.wood, 5, 2, 2, 0.44);
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#d8ab4e', metalness: 0.88, roughness: 0.24 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 0.56 });
+  const rugMat = new THREE.MeshStandardMaterial({
+    map: createRugTexture(palette.rug, palette.accent, 'oriental'),
+    roughness: 0.9,
+  });
+  const baseMat = createWoodPBR(palette.base, 3, 2, 1, 0.65);
+
+  const shell = createIndoorOutdoorShell({
+    indoorFloorMat: floorMat,
+    outdoorFloorMat: courtyardStone,
+    wallBackMat,
+    wallLeftMat,
+    baseMat,
+    trimMat: woodMat,
+    outdoorBackHeight: 1.75,
+  });
+  root.add(shell.group);
+
+  // Indoor rug & carved trim
+  root.add(createBox(3.4, 0.03, 2.7, rugMat, INDOOR_CX + 0.15, 0.015, 0.45));
+  root.add(createBox(0.22, 3.6, 0.22, woodMat, -5.02, 1.8, -2.82));
+
+  // Decorative vermilion lattice railing along courtyard edge
+  const railPostPositions = [PARTITION_X + 0.15, OUTDOOR_CX + 1.95];
+  railPostPositions.forEach((px) => {
+    root.add(createBox(0.14, 0.9, 0.14, accentMat, px, 0.42, 2.7));
+  });
+  root.add(createBox(OUTDOOR_W - 0.35, 0.08, 0.12, accentMat, OUTDOOR_CX, 0.78, 2.7));
+
+  // Blossoming plum tree in the outdoor courtyard
+  const plumGroup = new THREE.Group();
+  plumGroup.position.set(OUTDOOR_CX + 1.45, 0, -1.7);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 2.05, 10), woodMat);
+  trunk.position.y = 1.0;
+  trunk.rotation.z = 0.28;
+  trunk.castShadow = true;
+  plumGroup.add(trunk);
+  const blossomMat = new THREE.MeshStandardMaterial({ color: '#f29eb3', roughness: 0.7 });
+  [
+    [-0.3, 2.05, 0.1, 0.48],
+    [0.24, 1.85, -0.2, 0.42],
+    [-0.58, 1.72, 0.2, 0.36],
+    [0.05, 2.38, -0.05, 0.38],
+  ].forEach(([x, y, z, r]) => {
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), blossomMat);
+    b.scale.set(1.2, 0.68, 1.1);
+    b.position.set(x, y, z);
+    b.castShadow = true;
+    plumGroup.add(b);
+  });
+  root.add(plumGroup);
+
+  // =========================================================================
+  // 1. INDOOR HERO: CARVED BRASS BRAZIER (realistic glowing charcoal fire)
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-2.95, 0, 1.15);
+
+    // Real sculpted brass pot + tripod fire glow
+    attachModel('brass_pot_01', { targetSpan: 0.95, pos: [0, 0, 0], parent: g });
+
+    const fire = createRealisticFire({ scale: 0.8, baseIntensity: 4.8, lightDistance: 7.8, emberCount: 32 });
+    fire.group.position.y = 0.44;
+    g.add(fire.group);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-brazier',
+        name: 'Brass Courtyard Brazier',
+        shortLabel: 'Brass Brazier',
+        description: 'Gilded bronze tripod brazier crackling warmly with molten embers and layered flames.',
+        icon: '🔥',
+        cameraPos: [-1.4, 1.18, 2.55],
+        cameraTarget: [-2.95, 0.62, 1.15],
+        actionLabelOn: 'Dim Coals',
+        actionLabelOff: 'Stoke Brazier',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        fire.update(elapsed, active, focused);
+      },
+    });
+  }
+
+  // =========================================================================
+  // 2. OUTDOOR HERO: KOI & LOTUS POND
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(OUTDOOR_CX - 0.1, 0, 0.2);
+
+    // Photorealistic mossy rock clusters & ferns around pond edge
+    [0.15, 1.4, 2.7, 3.9, 5.15].forEach((a, i) => {
+      attachModel('rock_moss_set_01', {
+        targetSpan: i % 2 === 0 ? 1.1 : 0.88,
+        pos: [Math.cos(a) * 1.24, -0.05, Math.sin(a) * 1.05],
+        rotY: a + 0.6,
+        parent: g,
+      });
+    });
+    attachModel('fern_02', { targetHeight: 0.58, pos: [1.35, -0.04, -0.92], rotY: 0.7, parent: g });
+
+    const waterMat = createWaterMaterial('#194e4a', '#4ea094');
+    const water = new THREE.Mesh(new THREE.CircleGeometry(1.42, 32), waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.scale.set(1.06, 0.88, 1);
+    water.position.y = 0.16;
+    g.add(water);
+
+    // Lotus pads & blooming pink flowers
+    const padMat = new THREE.MeshStandardMaterial({ color: '#3f7545', roughness: 0.68 });
+    const lotusMat = new THREE.MeshStandardMaterial({ color: '#f5a6be', roughness: 0.45 });
+    [
+      [-0.55, -0.35, 0.24, true],
+      [-0.25, -0.58, 0.19, false],
+      [0.62, 0.28, 0.25, true],
+      [0.42, -0.42, 0.2, false],
+    ].forEach(([lx, lz, r, hasFlower]) => {
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(r as number, r as number, 0.02, 14), padMat);
+      pad.position.set(lx as number, 0.18, lz as number);
+      g.add(pad);
+      if (hasFlower) {
+        const flower = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.1, 8), lotusMat);
+        flower.rotation.x = Math.PI;
+        flower.position.set(lx as number, 0.24, lz as number);
+        g.add(flower);
+      }
+    });
+
+    // Animated swimming Koi fish
+    const koiGroup: THREE.Group[] = [];
+    ['#e85a2a', '#f7f3eb', '#e8a22a'].forEach((col, idx) => {
+      const kf = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(0.085, 10, 8),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.3 })
+      );
+      body.scale.set(2.2, 0.55, 0.85);
+      kf.add(body);
+      kf.position.y = 0.185;
+      kf.userData.radius = 0.45 + idx * 0.28;
+      kf.userData.speed = 0.45 + idx * 0.14;
+      kf.userData.phase = idx * 2.1;
+      koiGroup.push(kf);
+      g.add(kf);
+    });
+
+    const pondLight = new THREE.PointLight('#6ec9b8', 1.2, 4.5, 1.8);
+    pondLight.position.set(0, 0.4, 0);
+    g.add(pondLight);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-pond',
+        name: 'Koi & Lotus Pond',
+        shortLabel: 'Koi Pond',
+        description: 'Tranquil stone courtyard pond with blooming pink lotuses and animated swimming koi fish.',
+        icon: '🐟',
+        cameraPos: [OUTDOOR_CX, 1.55, 2.95],
+        cameraTarget: [OUTDOOR_CX - 0.1, 0.22, 0.2],
+        actionLabelOn: 'Rest Koi',
+        actionLabelOff: 'Swim Koi',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, _focused, _cycle, timeOfDay) {
+        waterMat.uniforms.uTime.value = elapsed;
+        waterMat.uniforms.uSkyTint.value.set(
+          timeOfDay === 'sunset' ? '#ffba82' : timeOfDay === 'night' ? '#496394' : '#d8eeff'
+        );
+        koiGroup.forEach((kf) => {
+          const t = elapsed * kf.userData.speed * (active ? 1 : 0.15) + kf.userData.phase;
+          const r = kf.userData.radius;
+          kf.position.x = Math.cos(t) * r;
+          kf.position.z = Math.sin(t) * r * 0.8;
+          kf.rotation.y = -t + Math.PI / 2;
+        });
+        pondLight.intensity = timeOfDay === 'night' ? 2.2 : 0.9;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 3. INDOOR: GONGFU TEA TABLE
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-1.1, 0, 0.65);
+
+    // Authentic Poly Haven Chinese tea table & armchair + real porcelain tea set
+    attachModel('chinese_tea_table', { targetSpan: 1.45, pos: [0, 0, 0], parent: g });
+    attachModel('chinese_armchair', { targetHeight: 1.0, pos: [-0.95, 0, -0.15], rotY: 1.35, parent: g });
+    attachModel('tea_set_01', { targetSpan: 0.68, pos: [0, 0.48, 0], rotY: 0.3, parent: g });
+
+    const steam = createSteamPlumeCluster(2, 0.22, 0.52, '#f5f2eb');
+    steam.group.position.set(-0.1, 0.64, 0);
+    g.add(steam.group);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-tea',
+        name: 'Gongfu Tea Table',
+        shortLabel: 'Gongfu Tea',
+        description: 'Rosewood tea table set with a clay Yixing teapot and celadon tasting cups.',
+        icon: '🫖',
+        cameraPos: [-0.2, 1.24, 1.88],
+        cameraTarget: [-1.1, 0.72, 0.65],
+        actionLabelOn: 'Stop Steep',
+        actionLabelOff: 'Steep Oolong',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        steam.update(elapsed, active ? (focused ? 0.65 : 0.4) : 0);
+      },
+    });
+  }
+
+  // =========================================================================
+  // 4. INDOOR: SILK PALACE LANTERN
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-1.35, 2.55, -0.85);
+
+    g.add(createBox(0.025, 0.85, 0.025, goldMat, 0, 0.52, 0));
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: '#c92e24',
+      emissive: '#ff5226',
+      emissiveIntensity: 1.5,
+      roughness: 0.48,
+    });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), bodyMat);
+    body.scale.set(1, 0.86, 1);
+    const capT = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 16), goldMat);
+    capT.position.y = 0.25;
+    const capB = capT.clone();
+    capB.position.y = -0.25;
+    const tassel = createBox(0.055, 0.34, 0.055, accentMat, 0, -0.45, 0);
+    g.add(body, capT, capB, tassel);
+
+    const light = new THREE.PointLight('#ff8243', 2.8, 7.0, 1.5);
+    light.position.set(0, -0.1, 0);
+    g.add(light);
+
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-lantern',
+        name: 'Silk Palace Lantern',
+        shortLabel: 'Silk Lantern',
+        description: 'Crimson silk lantern trimmed in gold leaf with a gently swaying tassel.',
+        icon: '🏮',
+        cameraPos: [-0.25, 2.25, 0.75],
+        cameraTarget: [-1.35, 2.45, -0.85],
+        actionLabelOn: 'Dim Lantern',
+        actionLabelOff: 'Brighten',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        g.rotation.z = Math.sin(elapsed * 1.5) * 0.04;
+        tassel.rotation.z = Math.sin(elapsed * 2.4 - 0.5) * 0.12;
+        const m = active ? (focused ? 1.45 : 1.0) : 0.15;
+        bodyMat.emissiveIntensity = 1.45 * m;
+        light.intensity = 2.8 * m;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 5. INDOOR: CELADON INCENSE BURNER
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-4.58, 0, -0.65);
+
+    // Authentic Poly Haven Chinese console table & incense vessel
+    attachModel('chinese_console_table', { targetSpan: 1.35, pos: [0, 0, 0], rotY: Math.PI / 2, parent: g });
+    attachModel('brass_pot_01', { targetHeight: 0.28, pos: [0, 0.85, 0], parent: g });
+
+    const smoke = createSteamPlumeCluster(3, 0.24, 0.88, '#dce5ec');
+    smoke.group.position.set(0, 1.16, 0);
+    g.add(smoke.group);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-incense',
+        name: 'Celadon Incense Burner',
+        shortLabel: 'Incense',
+        description: 'Sandalwood incense curling upward from a glazed celadon censer.',
+        icon: '💨',
+        cameraPos: [-3.1, 1.55, -0.35],
+        cameraTarget: [-4.58, 1.32, -0.65],
+        actionLabelOn: 'Extinguish',
+        actionLabelOff: 'Light Incense',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        smoke.update(elapsed * 0.85, active ? (focused ? 0.65 : 0.42) : 0);
+      },
+    });
+  }
+
+  // =========================================================================
+  // 6. INDOOR: FOLDING INK SCREEN
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-2.95, 0, -2.18);
+
+    const screenTex = [0, 1, 2].map((v) => createInkScreenTexture(v));
+    const artMat = new THREE.MeshStandardMaterial({ map: screenTex[0], roughness: 0.78 });
+
+    [-0.78, 0, 0.78].forEach((px, idx) => {
+      const panel = new THREE.Group();
+      panel.position.set(px, 1.05, idx === 1 ? -0.14 : 0);
+      panel.rotation.y = idx === 0 ? 0.25 : idx === 2 ? -0.25 : 0;
+      panel.add(createRoundedBox(0.76, 2.02, 0.06, 0.015, woodMat, 0, 0, 0));
+      const art = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 1.82), artMat);
+      art.position.z = 0.035;
+      panel.add(art);
+      g.add(panel);
+    });
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-screen',
+        name: 'Folding Ink Screen',
+        shortLabel: 'Ink Screen',
+        description: 'Three-panel rosewood divider showcasing misty mountain shanshui brushwork.',
+        icon: '🖼️',
+        cameraPos: [-2.45, 1.28, 0.25],
+        cameraTarget: [-2.95, 1.15, -2.18],
+        actionLabelOn: 'Next Painting',
+        actionLabelOff: 'Next Painting',
+        defaultActive: true,
+        cycleCount: 3,
+        cycleLabels: ['Dawn Peaks', 'Jade Mist', 'Autumn Seal'],
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, _elapsed, _active, _focused, cycleIndex) {
+        artMat.map = screenTex[cycleIndex % 3];
+        artMat.needsUpdate = true;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 7. OUTDOOR: STONE GARDEN LANTERN & FIREFLIES
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(OUTDOOR_CX - 1.45, 0, -1.65);
+
+    // Real sculpted courtyard wooden lantern model
+    attachModel('wooden_lantern_01', { targetHeight: 1.15, pos: [0, 0, 0], parent: g });
+    const light = new THREE.PointLight('#ffaa4a', 2.8, 6.2, 1.6);
+    light.position.set(0, 0.78, 0.1);
+    g.add(light);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-garden-lantern',
+        name: 'Courtyard Garden Lantern',
+        shortLabel: 'Garden Lantern',
+        description: 'Warm carved lantern reflecting golden light onto the koi pond.',
+        icon: '✨',
+        cameraPos: [OUTDOOR_CX - 0.25, 1.25, 0.0],
+        cameraTarget: [OUTDOOR_CX - 1.45, 0.9, -1.65],
+        actionLabelOn: 'Extinguish',
+        actionLabelOff: 'Light Lantern',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        const flick = 0.92 + Math.sin(elapsed * 6.5) * 0.08;
+        light.intensity = active ? (focused ? 3.8 : 2.8) * flick : 0;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 8. INDOOR: PORCELAIN VASE & FIREFLIES
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(-0.35, 0, -2.0);
+
+    g.add(createRoundedBox(0.56, 0.92, 0.56, 0.02, woodMat, 0, 0.46, 0));
+    const vase = attachModel('antique_ceramic_vase_01', { targetHeight: 0.62, pos: [0, 0.92, 0], parent: g });
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-vase',
+        name: 'Ming Porcelain Vase',
+        shortLabel: 'Porcelain Vase',
+        description: 'Glossy blue-and-white porcelain vase resting on a carved rosewood pedestal.',
+        icon: '🏺',
+        cameraPos: [-1.4, 1.38, -0.55],
+        cameraTarget: [-0.35, 1.15, -2.0],
+        actionLabelOn: 'Toggle Shine',
+        actionLabelOff: 'Toggle Shine',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active) {
+        if (active) vase.rotation.y = Math.sin(elapsed * 0.6) * 0.05;
+      },
+    });
+  }
+
+  return {
+    root,
+    items,
+    windowAnchor: { position: [OUTDOOR_CX, 1.6, -2.8], normal: 'back', width: 4.4, height: 2.0 },
+    applyPalette(p) {
+      wallBackMat.color.set(p.wall);
+      wallLeftMat.color.set(p.wallSecondary);
+      woodMat.color.set(p.wood);
+      accentMat.color.set(p.accent);
+      baseMat.color.set(p.base);
+    },
+    setWindowBackdrop() {},
+    update(_dt, elapsed, time, weather) {
+      shell.outdoorWeather.update(elapsed, time, weather);
+    },
+  };
+}
