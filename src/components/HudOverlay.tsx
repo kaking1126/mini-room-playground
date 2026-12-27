@@ -4,18 +4,23 @@ import {
   CloudRain,
   CloudSnow,
   Compass,
+  Image,
   Moon,
+  Mountain,
   Palette,
   Power,
   RefreshCw,
   Sun,
   Sunrise,
   Sunset,
+  Trees,
+  Waves,
   X,
 } from 'lucide-react';
 import { getStyleMeta, STYLE_LIST } from '../data/styles';
 import type { HoverInfo } from '../scene/RoomEngine';
 import type {
+  BackgroundPreset,
   HousingStyle,
   InteractiveItemMeta,
   PalettePreset,
@@ -28,6 +33,7 @@ interface HudOverlayProps {
   palette: PalettePreset;
   timeOfDay: TimeOfDay;
   weather: WeatherType;
+  backgroundPreset: BackgroundPreset;
   items: InteractiveItemMeta[];
   focusedItem: InteractiveItemMeta | null;
   hoverInfo: HoverInfo | null;
@@ -39,6 +45,7 @@ interface HudOverlayProps {
   onSelectPalette: (palette: PalettePreset) => void;
   onSelectTime: (time: TimeOfDay) => void;
   onSelectWeather: (weather: WeatherType) => void;
+  onSelectBackground: (bg: BackgroundPreset) => void;
   onFocusItem: (itemId: string) => void;
   onExitFocus: () => void;
   onToggleItem: (itemId: string) => void;
@@ -50,6 +57,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   palette,
   timeOfDay,
   weather,
+  backgroundPreset,
   items,
   focusedItem,
   hoverInfo,
@@ -61,6 +69,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectPalette,
   onSelectTime,
   onSelectWeather,
+  onSelectBackground,
   onFocusItem,
   onExitFocus,
   onToggleItem,
@@ -139,6 +148,38 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 title="Snow"
               >
                 <CloudSnow size={14} />
+              </button>
+            </div>
+
+            {/* Real Nature Background Selector */}
+            <div className="glass-panel seg-group" role="group" aria-label="Background view">
+              <button
+                className={`icon-btn ${backgroundPreset === 'default' ? 'active' : ''}`}
+                onClick={() => onSelectBackground('default')}
+                title="Default HDRI view"
+              >
+                <Image size={14} />
+              </button>
+              <button
+                className={`icon-btn ${backgroundPreset === 'forest' ? 'active' : ''}`}
+                onClick={() => onSelectBackground('forest')}
+                title="Forest view"
+              >
+                <Trees size={14} />
+              </button>
+              <button
+                className={`icon-btn ${backgroundPreset === 'mountain' ? 'active' : ''}`}
+                onClick={() => onSelectBackground('mountain')}
+                title="Mountain sky view"
+              >
+                <Mountain size={14} />
+              </button>
+              <button
+                className={`icon-btn ${backgroundPreset === 'lake' ? 'active' : ''}`}
+                onClick={() => onSelectBackground('lake')}
+                title="Lake sunset view"
+              >
+                <Waves size={14} />
               </button>
             </div>
 

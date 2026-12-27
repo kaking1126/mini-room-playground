@@ -8,7 +8,7 @@ const rgbeLoader = new RGBELoader();
 const texLoader = new THREE.TextureLoader();
 
 const modelCache = new Map<string, Promise<THREE.Group>>();
-const hdriCache = new Map<TimeOfDay, Promise<THREE.Texture>>();
+const hdriCache = new Map<string, Promise<THREE.Texture>>();
 
 const BASE = './assets';
 
@@ -104,13 +104,13 @@ export function attachModel(id: string, opts: PlaceModelOptions = {}): THREE.Gro
 
 /** Load a real HDRI environment map and convert via PMREMGenerator */
 export function loadHDRI(
-  timeOfDay: TimeOfDay,
+  name: TimeOfDay | 'forest' | 'mountain' | 'lake',
   pmrem: THREE.PMREMGenerator
 ): Promise<THREE.Texture> {
-  if (!hdriCache.has(timeOfDay)) {
+  if (!hdriCache.has(name)) {
     const promise = new Promise<THREE.Texture>((resolve, reject) => {
       rgbeLoader.load(
-        `${BASE}/hdris/${timeOfDay}.hdr`,
+        `${BASE}/hdris/${name}.hdr`,
         (hdr) => {
           hdr.mapping = THREE.EquirectangularReflectionMapping;
           const envRT = pmrem.fromEquirectangular(hdr);
@@ -121,9 +121,9 @@ export function loadHDRI(
         reject
       );
     });
-    hdriCache.set(timeOfDay, promise);
+    hdriCache.set(name, promise);
   }
-  return hdriCache.get(timeOfDay)!;
+  return hdriCache.get(name)!;
 }
 
 /** Create a photorealistic PBR material from a downloaded Poly Haven texture folder */

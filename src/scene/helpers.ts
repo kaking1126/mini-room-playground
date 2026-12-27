@@ -131,6 +131,62 @@ export function createIndoorOutdoorShell(options: {
   // Wooden threshold step between indoor & outdoor
   group.add(createBox(0.32, 0.06, DIORAMA_D, options.trimMat, PARTITION_X, -0.02, 0));
 
+  // === Full House Architectural Roof, Eaves & Chimney ===
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: '#34363b',
+    roughness: 0.72,
+    metalness: 0.12,
+  });
+  const roofOverhangW = INDOOR_W + 1.05;
+  const roofDepth = DIORAMA_D + 0.9;
+  const slopeLen = roofDepth * 0.56;
+  const slopeAngle = 0.42;
+
+  // Back sloped roof panel (kept tilted back so the interior cutaway stays fully viewable)
+  const backRoof = createBox(roofOverhangW, 0.14, slopeLen, roofMat, INDOOR_CX - 0.15, WALL_H + 0.72, -halfD * 0.55 - 0.18);
+  backRoof.rotation.x = -slopeAngle;
+  group.add(backRoof);
+
+  // Ridge beam capping the back roof
+  group.add(createBox(roofOverhangW + 0.12, 0.18, 0.24, options.trimMat, INDOOR_CX - 0.15, WALL_H + 1.38, -0.08));
+
+  // Exposed interior ceiling rafters running from back wall to ridge
+  for (let i = 0; i < 6; i++) {
+    const rx = -TOTAL_W / 2 + 0.5 + i * ((INDOOR_W - 0.8) / 5);
+    const rafter = createBox(0.11, 0.14, DIORAMA_D * 0.52, options.trimMat, rx, WALL_H + 0.6, -halfD * 0.52);
+    rafter.rotation.x = -slopeAngle;
+    group.add(rafter);
+  }
+
+  // Porch / veranda eave overhang extending cleanly onto the outdoor garden edge
+  const porchEave = createBox(1.35, 0.1, DIORAMA_D + 0.36, roofMat, PARTITION_X + 0.62, WALL_H - 0.34, 0);
+  porchEave.rotation.z = -0.18;
+  group.add(porchEave);
+  // Porch eave trim fascia
+  group.add(createBox(0.08, 0.14, DIORAMA_D + 0.38, options.trimMat, PARTITION_X + 1.28, WALL_H - 0.48, 0));
+
+  // Left-side triangular gable wall filling above the left wall up to the roof slope
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-halfD - WALL_T, 0);
+  gableShape.lineTo(0, 1.38);
+  gableShape.lineTo(0, 0);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: WALL_T, bevelEnabled: false });
+  const gableMesh = new THREE.Mesh(gableGeo, options.wallLeftMat);
+  gableMesh.rotation.y = Math.PI / 2;
+  gableMesh.position.set(-TOTAL_W / 2 - WALL_T, WALL_H, 0);
+  gableMesh.castShadow = true;
+  gableMesh.receiveShadow = true;
+  group.add(gableMesh);
+
+  // Architectural chimney stack rising above the rear roofline
+  const chimneyMat = new THREE.MeshStandardMaterial({ color: '#5a5552', roughness: 0.9 });
+  group.add(createBox(0.68, 1.65, 0.68, chimneyMat, INDOOR_CX - 0.5, WALL_H + 1.25, -halfD + 0.25));
+  group.add(createBox(0.84, 0.12, 0.84, options.trimMat, INDOOR_CX - 0.5, WALL_H + 2.1, -halfD + 0.25));
+
+  // Front stone entry step outside the indoor cutaway edge
+  group.add(createBox(1.85, 0.14, 0.62, options.trimMat, INDOOR_CX, -0.02, halfD + 0.28));
+
   // Weather system spanning the entire outdoor sector
   const outdoorWeather = createOutdoorWeather(OUTDOOR_CX, OUTDOOR_W, DIORAMA_D);
   group.add(outdoorWeather.group);

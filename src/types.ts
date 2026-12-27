@@ -3,6 +3,7 @@ import type * as THREE from 'three';
 export type HousingStyle = 'japanese' | 'chinese' | 'european' | 'american';
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'rain' | 'snow';
+export type BackgroundPreset = 'default' | 'forest' | 'mountain' | 'lake';
 
 export interface PalettePreset {
   id: string;

@@ -7,6 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { getStyleMeta, TIME_PRESETS } from '../data/styles';
 import type {
+  BackgroundPreset,
   HousingStyle,
   InteractiveItemHandle,
   InteractiveItemMeta,
@@ -35,9 +36,9 @@ export interface RoomEngineCallbacks {
   onItemStateChange: (states: Record<string, boolean>, cycles: Record<string, number>) => void;
 }
 
-// Wider overview framing showcasing both Indoor & Outdoor sectors cleanly
-const OVERVIEW_POS = new THREE.Vector3(6.8, 6.9, 12.6);
-const OVERVIEW_TARGET = new THREE.Vector3(0.0, 0.9, 0.0);
+// Wider overview framing showcasing the full house roofline, indoor & outdoor sectors
+const OVERVIEW_POS = new THREE.Vector3(7.4, 7.6, 14.4);
+const OVERVIEW_TARGET = new THREE.Vector3(0.0, 1.35, 0.0);
 
 export class RoomEngine {
   private container: HTMLElement;
@@ -61,6 +62,7 @@ export class RoomEngine {
   private currentStyle: HousingStyle = 'japanese';
   private timeOfDay: TimeOfDay = 'sunset';
   private weather: WeatherType = 'clear';
+  private backgroundPreset: BackgroundPreset = 'default';
   private palette: PalettePreset;
 
   private raycaster = new THREE.Raycaster();
@@ -268,12 +270,26 @@ export class RoomEngine {
     this.room?.setWindowBackdrop(this.timeOfDay, this.weather);
   }
 
+  public setBackgroundPreset(preset: BackgroundPreset): void {
+    this.backgroundPreset = preset;
+    this.applyLighting();
+    this.applyHDRI(this.timeOfDay);
+  }
+
   private applyHDRI(time: TimeOfDay): void {
+    const bgName = this.backgroundPreset === 'default' ? time : this.backgroundPreset;
+    loadHDRI(bgName, this.pmrem)
+      .then((tex) => {
+        if (!this.disposed && this.timeOfDay === time) {
+          this.scene.background = tex;
+        }
+      })
+      .catch((err) => console.warn('Background HDRI load failed:', err));
+
     loadHDRI(time, this.pmrem)
       .then((tex) => {
         if (!this.disposed && this.timeOfDay === time) {
           this.scene.environment = tex;
-          this.scene.background = tex;
         }
       })
       .catch((err) => console.warn('HDRI load failed:', err));
@@ -299,9 +315,9 @@ export class RoomEngine {
     this.renderer.toneMappingExposure = p.exposure;
     this.scene.environmentIntensity =
       this.timeOfDay === 'night' ? 0.22 : this.timeOfDay === 'sunset' ? 0.42 : 0.62;
-    this.scene.backgroundBlurriness = 0.28;
+    this.scene.backgroundBlurriness = this.backgroundPreset === 'default' ? 0.28 : 0.06;
     this.scene.backgroundIntensity =
-      this.timeOfDay === 'night' ? 0.55 : this.timeOfDay === 'sunset' ? 0.78 : 0.82;
+      this.timeOfDay === 'night' ? 0.52 : this.timeOfDay === 'sunset' ? 0.85 : 0.92;
     this.bloomPass.strength =
       this.timeOfDay === 'night' ? 0.56 : this.timeOfDay === 'sunset' ? 0.42 : 0.26;
   }

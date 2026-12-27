@@ -3,6 +3,7 @@ import { HudOverlay } from './components/HudOverlay';
 import { getStyleMeta, TIME_PRESETS } from './data/styles';
 import { RoomEngine, type HoverInfo } from './scene/RoomEngine';
 import type {
+  BackgroundPreset,
   HousingStyle,
   InteractiveItemMeta,
   PalettePreset,
@@ -18,6 +19,7 @@ export default function App() {
   const [palette, setPalette] = useState<PalettePreset>(getStyleMeta('japanese').palettes[0]);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('sunset');
   const [weather, setWeather] = useState<WeatherType>('clear');
+  const [backgroundPreset, setBackgroundPreset] = useState<BackgroundPreset>('default');
   const [items, setItems] = useState<InteractiveItemMeta[]>([]);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [focusedItem, setFocusedItem] = useState<InteractiveItemMeta | null>(null);
@@ -65,6 +67,11 @@ export default function App() {
     engineRef.current?.setWeather(next);
   };
 
+  const handleSelectBackground = (next: BackgroundPreset) => {
+    setBackgroundPreset(next);
+    engineRef.current?.setBackgroundPreset(next);
+  };
+
   const bgPreset = TIME_PRESETS[timeOfDay];
 
   return (
@@ -83,6 +90,7 @@ export default function App() {
         palette={palette}
         timeOfDay={timeOfDay}
         weather={weather}
+        backgroundPreset={backgroundPreset}
         items={items}
         focusedItem={focusedItem}
         hoverInfo={hoverInfo}
@@ -94,6 +102,7 @@ export default function App() {
         onSelectPalette={handleSelectPalette}
         onSelectTime={handleSelectTime}
         onSelectWeather={handleSelectWeather}
+        onSelectBackground={handleSelectBackground}
         onFocusItem={(id) => engineRef.current?.focusItem(id)}
         onExitFocus={() => engineRef.current?.exitFocus()}
         onToggleItem={(id) => engineRef.current?.toggleItemActive(id)}
