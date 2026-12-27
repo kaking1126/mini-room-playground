@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { AmbientAudio } from './audio/AmbientAudio';
 import { HudOverlay } from './components/HudOverlay';
 import { getStyleMeta, TIME_PRESETS } from './data/styles';
 import { RoomEngine, type HoverInfo } from './scene/RoomEngine';
 import type {
+  AudioMode,
   BackgroundPreset,
   HousingStyle,
   InteractiveItemMeta,
@@ -14,12 +16,14 @@ import type {
 export default function App() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<RoomEngine | null>(null);
+  const audioRef = useRef<AmbientAudio | null>(null);
 
   const [style, setStyle] = useState<HousingStyle>('japanese');
   const [palette, setPalette] = useState<PalettePreset>(getStyleMeta('japanese').palettes[0]);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('sunset');
   const [weather, setWeather] = useState<WeatherType>('clear');
   const [backgroundPreset, setBackgroundPreset] = useState<BackgroundPreset>('default');
+  const [audioMode, setAudioMode] = useState<AudioMode>('off');
   const [items, setItems] = useState<InteractiveItemMeta[]>([]);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [focusedItem, setFocusedItem] = useState<InteractiveItemMeta | null>(null);
@@ -72,6 +76,20 @@ export default function App() {
     engineRef.current?.setBackgroundPreset(next);
   };
 
+  useEffect(() => {
+    const audio = new AmbientAudio();
+    audioRef.current = audio;
+    return () => {
+      audio.dispose();
+      audioRef.current = null;
+    };
+  }, []);
+
+  const handleSelectAudio = (next: AudioMode) => {
+    setAudioMode(next);
+    audioRef.current?.setMode(next);
+  };
+
   const bgPreset = TIME_PRESETS[timeOfDay];
 
   return (
@@ -91,6 +109,7 @@ export default function App() {
         timeOfDay={timeOfDay}
         weather={weather}
         backgroundPreset={backgroundPreset}
+        audioMode={audioMode}
         items={items}
         focusedItem={focusedItem}
         hoverInfo={hoverInfo}
@@ -103,6 +122,7 @@ export default function App() {
         onSelectTime={handleSelectTime}
         onSelectWeather={handleSelectWeather}
         onSelectBackground={handleSelectBackground}
+        onSelectAudio={handleSelectAudio}
         onFocusItem={(id) => engineRef.current?.focusItem(id)}
         onExitFocus={() => engineRef.current?.exitFocus()}
         onToggleItem={(id) => engineRef.current?.toggleItemActive(id)}

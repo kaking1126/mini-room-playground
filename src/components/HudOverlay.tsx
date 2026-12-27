@@ -4,9 +4,11 @@ import {
   CloudRain,
   CloudSnow,
   Compass,
+  Flame,
   Image,
   Moon,
   Mountain,
+  Music,
   Palette,
   Power,
   RefreshCw,
@@ -14,12 +16,14 @@ import {
   Sunrise,
   Sunset,
   Trees,
+  VolumeX,
   Waves,
   X,
 } from 'lucide-react';
 import { getStyleMeta, STYLE_LIST } from '../data/styles';
 import type { HoverInfo } from '../scene/RoomEngine';
 import type {
+  AudioMode,
   BackgroundPreset,
   HousingStyle,
   InteractiveItemMeta,
@@ -34,6 +38,7 @@ interface HudOverlayProps {
   timeOfDay: TimeOfDay;
   weather: WeatherType;
   backgroundPreset: BackgroundPreset;
+  audioMode: AudioMode;
   items: InteractiveItemMeta[];
   focusedItem: InteractiveItemMeta | null;
   hoverInfo: HoverInfo | null;
@@ -46,6 +51,7 @@ interface HudOverlayProps {
   onSelectTime: (time: TimeOfDay) => void;
   onSelectWeather: (weather: WeatherType) => void;
   onSelectBackground: (bg: BackgroundPreset) => void;
+  onSelectAudio: (mode: AudioMode) => void;
   onFocusItem: (itemId: string) => void;
   onExitFocus: () => void;
   onToggleItem: (itemId: string) => void;
@@ -58,6 +64,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   timeOfDay,
   weather,
   backgroundPreset,
+  audioMode,
   items,
   focusedItem,
   hoverInfo,
@@ -70,6 +77,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectTime,
   onSelectWeather,
   onSelectBackground,
+  onSelectAudio,
   onFocusItem,
   onExitFocus,
   onToggleItem,
@@ -180,6 +188,34 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 title="Lake sunset view"
               >
                 <Waves size={14} />
+              </button>
+            </div>
+
+            {/* Background Audio Selector: Off / Fireplace / Music */}
+            <div className="glass-panel seg-group" role="group" aria-label="Background audio">
+              <button
+                className={`icon-btn ${audioMode === 'off' ? 'active' : ''}`}
+                onClick={() => onSelectAudio('off')}
+                title="Audio off"
+              >
+                <VolumeX size={14} />
+                <span>Off</span>
+              </button>
+              <button
+                className={`icon-btn ${audioMode === 'fireplace' ? 'active' : ''}`}
+                onClick={() => onSelectAudio('fireplace')}
+                title="Crackling fireplace"
+              >
+                <Flame size={14} />
+                <span>Fireplace</span>
+              </button>
+              <button
+                className={`icon-btn ${audioMode === 'music' ? 'active' : ''}`}
+                onClick={() => onSelectAudio('music')}
+                title="Cozy ambient music"
+              >
+                <Music size={14} />
+                <span>Music</span>
               </button>
             </div>
 

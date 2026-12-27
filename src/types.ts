@@ -4,6 +4,7 @@ export type HousingStyle = 'japanese' | 'chinese' | 'european' | 'american';
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'rain' | 'snow';
 export type BackgroundPreset = 'default' | 'forest' | 'mountain' | 'lake';
+export type AudioMode = 'off' | 'fireplace' | 'music';
 
 export interface PalettePreset {
   id: string;
