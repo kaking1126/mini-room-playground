@@ -273,6 +273,7 @@ export class RoomEngine {
       .then((tex) => {
         if (!this.disposed && this.timeOfDay === time) {
           this.scene.environment = tex;
+          this.scene.background = tex;
         }
       })
       .catch((err) => console.warn('HDRI load failed:', err));
@@ -296,9 +297,11 @@ export class RoomEngine {
     this.fillLight.color.set(p.fillColor);
     this.fillLight.intensity = p.fillIntensity;
     this.renderer.toneMappingExposure = p.exposure;
-    this.scene.background = new THREE.Color(p.bgBottom);
     this.scene.environmentIntensity =
       this.timeOfDay === 'night' ? 0.22 : this.timeOfDay === 'sunset' ? 0.42 : 0.62;
+    this.scene.backgroundBlurriness = 0.28;
+    this.scene.backgroundIntensity =
+      this.timeOfDay === 'night' ? 0.55 : this.timeOfDay === 'sunset' ? 0.78 : 0.82;
     this.bloomPass.strength =
       this.timeOfDay === 'night' ? 0.56 : this.timeOfDay === 'sunset' ? 0.42 : 0.26;
   }

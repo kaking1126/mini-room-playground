@@ -135,7 +135,8 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
     });
     attachModel('fern_02', { targetHeight: 0.58, pos: [1.35, -0.04, -0.92], rotY: 0.7, parent: g });
 
-    const waterMat = createWaterMaterial('#194e4a', '#4ea094');
+    const waterMat = createWaterMaterial('#0c2f29', '#255c50');
+    waterMat.uniforms.uOpacity.value = 0.84;
     const water = new THREE.Mesh(new THREE.CircleGeometry(1.42, 32), waterMat);
     water.rotation.x = -Math.PI / 2;
     water.scale.set(1.06, 0.88, 1);
@@ -162,20 +163,98 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
       }
     });
 
-    // Animated swimming Koi fish
+    // Articulated multi-part swimming Koi fish with calico markings & wagging tail/fins
+    const makeKoiTexture = (base: string, spot1: string, spot2: string) => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 64;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 128, 64);
+      ctx.fillStyle = spot1;
+      ctx.beginPath();
+      ctx.ellipse(42, 28, 22, 16, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(90, 38, 18, 13, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = spot2;
+      ctx.beginPath();
+      ctx.ellipse(68, 22, 10, 8, 0.4, 0, Math.PI * 2);
+      ctx.ellipse(24, 42, 8, 6, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+
+    const koiPalettes: [string, string, string][] = [
+      ['#f4efe6', '#d94d1e', '#1e1c1a'],
+      ['#e65a22', '#f7f2e8', '#1f1c18'],
+      ['#f0b330', '#f7f2e8', '#b5371c'],
+    ];
+
     const koiGroup: THREE.Group[] = [];
-    ['#e85a2a', '#f7f3eb', '#e8a22a'].forEach((col, idx) => {
+    koiPalettes.forEach(([base, s1, s2], idx) => {
       const kf = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.SphereGeometry(0.085, 10, 8),
-        new THREE.MeshStandardMaterial({ color: col, roughness: 0.3 })
-      );
-      body.scale.set(2.2, 0.55, 0.85);
+      const skinMat = new THREE.MeshStandardMaterial({
+        map: makeKoiTexture(base, s1, s2),
+        roughness: 0.16,
+        metalness: 0.08,
+      });
+      const finMat = new THREE.MeshStandardMaterial({
+        color: '#f7ece0',
+        roughness: 0.3,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      });
+
+      // Streamlined lathe body (pointed nose & tapered tail)
+      const bodyPts = [
+        new THREE.Vector2(0, 0.18),
+        new THREE.Vector2(0.036, 0.13),
+        new THREE.Vector2(0.052, 0.05),
+        new THREE.Vector2(0.044, -0.04),
+        new THREE.Vector2(0.022, -0.14),
+        new THREE.Vector2(0.008, -0.18),
+      ];
+      const body = new THREE.Mesh(new THREE.LatheGeometry(bodyPts, 14), skinMat);
+      body.rotation.x = Math.PI / 2;
+      body.scale.set(0.85, 1, 0.65);
       kf.add(body);
-      kf.position.y = 0.185;
-      kf.userData.radius = 0.45 + idx * 0.28;
-      kf.userData.speed = 0.45 + idx * 0.14;
-      kf.userData.phase = idx * 2.1;
+
+      // Sweeping translucent pectoral fins
+      const finGeo = new THREE.PlaneGeometry(0.11, 0.065);
+      const finL = new THREE.Mesh(finGeo, finMat);
+      finL.rotation.x = -Math.PI / 2;
+      finL.rotation.z = 0.55;
+      finL.position.set(0.058, 0, 0.055);
+      const finR = finL.clone();
+      finR.rotation.z = -0.55;
+      finR.position.set(-0.058, 0, 0.055);
+      kf.add(finL, finR);
+
+      // Articulated wagging tail fin
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0, -0.17);
+      const tailShape = new THREE.Shape();
+      tailShape.moveTo(0, 0);
+      tailShape.lineTo(-0.075, -0.12);
+      tailShape.quadraticCurveTo(0, -0.08, 0.075, -0.12);
+      tailShape.closePath();
+      const tailMesh = new THREE.Mesh(new THREE.ShapeGeometry(tailShape), finMat);
+      tailMesh.rotation.x = Math.PI / 2;
+      tailPivot.add(tailMesh);
+      kf.add(tailPivot);
+
+      kf.position.y = 0.14;
+      kf.userData = {
+        radius: 0.42 + idx * 0.28,
+        speed: 0.38 + idx * 0.12,
+        phase: idx * 2.15,
+        tailPivot,
+        finL,
+        finR,
+      };
       koiGroup.push(kf);
       g.add(kf);
     });
@@ -208,11 +287,17 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
           timeOfDay === 'sunset' ? '#ffba82' : timeOfDay === 'night' ? '#496394' : '#d8eeff'
         );
         koiGroup.forEach((kf) => {
-          const t = elapsed * kf.userData.speed * (active ? 1 : 0.15) + kf.userData.phase;
+          const swimRate = active ? 1 : 0.18;
+          const t = elapsed * kf.userData.speed * swimRate + kf.userData.phase;
           const r = kf.userData.radius;
           kf.position.x = Math.cos(t) * r;
           kf.position.z = Math.sin(t) * r * 0.8;
-          kf.rotation.y = -t + Math.PI / 2;
+          kf.rotation.y = -t;
+          // Natural tail wag & pectoral fin flutter
+          const wag = Math.sin(elapsed * (active ? 7.5 : 2.2) + kf.userData.phase);
+          kf.userData.tailPivot.rotation.y = wag * 0.36;
+          kf.userData.finL.rotation.y = wag * 0.18;
+          kf.userData.finR.rotation.y = -wag * 0.18;
         });
         pondLight.intensity = timeOfDay === 'night' ? 2.2 : 0.9;
       },

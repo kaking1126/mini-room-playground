@@ -172,13 +172,36 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     attachModel('fern_02', { targetHeight: 0.65, pos: [-1.15, -0.04, -0.95], rotY: 0.5, parent: g });
     attachModel('fern_02', { targetHeight: 0.52, pos: [1.32, -0.04, 0.78], rotY: -1.1, parent: g });
 
-    // Animated shimmering thermal water shader
-    const waterMat = createWaterMaterial('#1f5b63', '#6cbec0');
-    const waterMesh = new THREE.Mesh(new THREE.CircleGeometry(1.32, 32), waterMat);
+    // Animated milky-mineral thermal onsen water (distinct from Chinese koi pond)
+    const waterMat = createWaterMaterial('#497d8a', '#b6dde6');
+    waterMat.uniforms.uOpacity.value = 0.9;
+    const waterMesh = new THREE.Mesh(new THREE.CircleGeometry(1.36, 36), waterMat);
     waterMesh.rotation.x = -Math.PI / 2;
     waterMesh.scale.set(1.06, 0.9, 1);
-    waterMesh.position.y = 0.24;
+    waterMesh.position.y = 0.28;
     g.add(waterMesh);
+
+    // Subtle rising white mineral foam rings on surface
+    const foamMat = new THREE.MeshBasicMaterial({
+      color: '#e8f6fa',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    const foamRing1 = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 24), foamMat);
+    foamRing1.rotation.x = -Math.PI / 2;
+    foamRing1.position.set(0.58, 0.295, -0.25);
+    const foamRing2 = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.2, 24), foamMat);
+    foamRing2.rotation.x = -Math.PI / 2;
+    foamRing2.position.set(-0.32, 0.295, 0.2);
+    g.add(foamRing1, foamRing2);
+
+    // Traditional hinoki wooden bath bucket & folded towel on rock rim
+    const hinokiMat = new THREE.MeshStandardMaterial({ color: '#d6b27c', roughness: 0.6 });
+    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.16, 16), hinokiMat);
+    bucket.position.set(-0.98, 0.32, 0.86);
+    const towel = createRoundedBox(0.28, 0.06, 0.2, 0.025, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.92 }), -0.68, 0.3, 0.98);
+    g.add(bucket, towel);
 
     // Bamboo shishi-odoshi pouring spout
     const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.95, 10), bambooMat);
@@ -187,18 +210,18 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     const stream = new THREE.Mesh(
       new THREE.CylinderGeometry(0.025, 0.036, 0.44, 8),
       new THREE.MeshStandardMaterial({
-        color: '#c9f0f2',
+        color: '#dff6fa',
         transparent: true,
-        opacity: 0.78,
-        roughness: 0.1,
+        opacity: 0.82,
+        roughness: 0.08,
       })
     );
     stream.position.set(0.62, 0.46, -0.25);
     g.add(spout, stream);
 
-    // Rising hot spring steam plumes
-    const steam = createSteamPlumeCluster(6, 1.35, 1.45, '#f2f7fa');
-    steam.group.position.y = 0.24;
+    // Thick lush rising hot spring steam plumes
+    const steam = createSteamPlumeCluster(10, 1.55, 1.85, '#f4f9fc');
+    steam.group.position.y = 0.28;
     g.add(steam.group);
 
     // Underwater warm amber glow
@@ -233,8 +256,12 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
         if (active) {
           stream.scale.x = 0.85 + Math.sin(elapsed * 14) * 0.18;
           stream.scale.z = 0.85 + Math.cos(elapsed * 12) * 0.18;
+          const f1 = 1 + ((elapsed * 0.7) % 1.4);
+          foamRing1.scale.setScalar(f1);
+          const f2 = 1 + (((elapsed * 0.55) + 0.6) % 1.3);
+          foamRing2.scale.setScalar(f2);
         }
-        steam.update(elapsed, active ? (focused ? 0.56 : 0.4) : 0.08);
+        steam.update(elapsed, active ? (focused ? 0.72 : 0.55) : 0.1);
         onsenLight.intensity = timeOfDay === 'night' ? 2.6 : active ? 1.4 : 0.4;
       },
     });
