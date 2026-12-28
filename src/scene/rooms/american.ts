@@ -47,26 +47,23 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
 
   // Mid-century rug & sofa
   root.add(createBox(3.4, 0.03, 2.6, rugMat, INDOOR_CX + 0.15, 0.015, 0.55));
-  // Real mid-century lounge chair beside the sofa area
-  attachModel('mid_century_lounge_chair', { targetHeight: 0.88, pos: [-4.25, 0, 0.78], rotY: 1.38, parent: root });
+  // Real Poly Haven sofa & mid-century lounge chair
+  attachModel('sofa_03', { targetSpan: 2.15, pos: [-4.22, 0, 0.72], rotY: Math.PI / 2, parent: root });
+  attachModel('mid_century_lounge_chair', { targetHeight: 0.88, pos: [-1.7, 0, 2.02], rotY: 2.65, parent: root });
   attachModel('potted_plant_02', { targetHeight: 0.95, pos: [-0.45, 0, 2.15], parent: root });
 
-  // Layered evergreen pine trees behind the cedar deck
-  const pineMat = new THREE.MeshStandardMaterial({ color: '#2b5236', roughness: 0.86 });
+  // Real Poly Haven evergreen fir trees around the cedar deck
   [
-    [OUTDOOR_CX + 1.45, -1.95, 1.0],
-    [OUTDOOR_CX + 0.35, -2.15, 0.82],
-    [OUTDOOR_CX + 1.65, 1.95, 0.92],
-  ].forEach(([px, pz, sc]) => {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * sc, 0.1 * sc, 0.95 * sc, 8), woodMat);
-    trunk.position.set(px, 0.45 * sc, pz);
-    const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.55 * sc, 1.15 * sc, 8), pineMat);
-    c1.position.set(px, 1.25 * sc, pz);
-    const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.42 * sc, 0.92 * sc, 8), pineMat);
-    c2.position.set(px, 1.85 * sc, pz);
-    c1.castShadow = true;
-    c2.castShadow = true;
-    root.add(trunk, c1, c2);
+    [OUTDOOR_CX + 1.48, -1.92, 2.95, 0.2],
+    [OUTDOOR_CX + 0.28, -2.18, 2.45, 1.4],
+    [OUTDOOR_CX + 1.62, 1.92, 2.75, -0.7],
+  ].forEach(([px, pz, h, rot]) => {
+    attachModel('fir_sapling_medium', {
+      targetHeight: h,
+      pos: [px, -0.04, pz],
+      rotY: rot,
+      parent: root,
+    });
   });
 
   // Overhead warm deck string lights
@@ -135,18 +132,18 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
     fire.group.position.y = 0.22;
     g.add(fire.group);
 
-    // Pair of cozy Adirondack-inspired wooden deck chairs facing the firepit
-    [-1.35, 1.35].forEach((cx, idx) => {
-      const ch = new THREE.Group();
-      ch.position.set(cx, 0, -0.15);
-      ch.rotation.y = idx === 0 ? 1.1 : -1.1;
-      ch.add(createRoundedBox(0.62, 0.09, 0.6, 0.02, woodMat, 0, 0.34, 0));
-      const back = createRoundedBox(0.62, 0.68, 0.08, 0.02, woodMat, 0, 0.66, -0.26);
-      back.rotation.x = -0.28;
-      ch.add(back);
-      ch.add(createBox(0.08, 0.34, 0.55, woodMat, -0.28, 0.17, 0));
-      ch.add(createBox(0.08, 0.34, 0.55, woodMat, 0.28, 0.17, 0));
-      g.add(ch);
+    // Pair of real Poly Haven wooden rocking chairs facing the firepit
+    attachModel('Rockingchair_01', {
+      targetHeight: 1.02,
+      pos: [-1.32, -0.04, -0.15],
+      rotY: 1.15,
+      parent: g,
+    });
+    attachModel('Rockingchair_01', {
+      targetHeight: 1.02,
+      pos: [1.32, -0.04, -0.15],
+      rotY: -1.15,
+      parent: g,
     });
 
     enableShadows(g);
@@ -181,6 +178,13 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
     const g = new THREE.Group();
     g.position.set(OUTDOOR_CX + 0.1, 0, -1.25);
 
+    // Real Poly Haven wooden barrel side accent next to cedar hot tub
+    attachModel('wine_barrel_01', {
+      targetHeight: 0.85,
+      pos: [-1.38, -0.04, -0.25],
+      rotY: 0.3,
+      parent: g,
+    });
     const tub = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.9, 0.72, 24), woodMat);
     tub.position.y = 0.36;
     const bandMat = new THREE.MeshStandardMaterial({ color: '#2b2d30', metalness: 0.85, roughness: 0.35 });

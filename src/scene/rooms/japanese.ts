@@ -61,31 +61,19 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
   // Wooden engawa veranda deck overlooking the hot spring
   root.add(createRoundedBox(1.15, 0.18, 5.7, 0.02, engawaMat, PARTITION_X + 0.58, 0.04, 0));
 
-  // Japanese maple tree beside the onsen
-  const mapleGroup = new THREE.Group();
-  mapleGroup.position.set(OUTDOOR_CX + 1.55, 0, -1.75);
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 1.9, 10), darkWoodMat);
-  trunk.position.y = 0.9;
-  trunk.rotation.z = 0.18;
-  trunk.castShadow = true;
-  mapleGroup.add(trunk);
-  const leafColors = ['#b83b2c', '#d15a38', '#9e2e24'];
-  [
-    [-0.25, 2.0, 0.1, 0.52],
-    [0.28, 1.78, -0.18, 0.44],
-    [-0.08, 2.35, -0.22, 0.42],
-    [-0.58, 1.72, 0.22, 0.36],
-  ].forEach(([x, y, z, r], i) => {
-    const canopy = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(r, 1),
-      new THREE.MeshStandardMaterial({ color: leafColors[i % leafColors.length], roughness: 0.78 })
-    );
-    canopy.scale.set(1.25, 0.65, 1.15);
-    canopy.position.set(x, y, z);
-    canopy.castShadow = true;
-    mapleGroup.add(canopy);
+  // Real Poly Haven branching tree beside the onsen
+  attachModel('tree_small_02', {
+    targetHeight: 2.95,
+    pos: [OUTDOOR_CX + 1.48, -0.04, -1.72],
+    rotY: 0.65,
+    parent: root,
   });
-  root.add(mapleGroup);
+  attachModel('shrub_01', {
+    targetSpan: 0.95,
+    pos: [OUTDOOR_CX + 1.38, -0.04, 1.82],
+    rotY: 1.2,
+    parent: root,
+  });
 
   // Stepping stones leading from engawa to hot spring
   [
@@ -158,11 +146,11 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     const g = new THREE.Group();
     g.position.set(OUTDOOR_CX + 0.15, 0, 0.25);
 
-    // Photorealistic mossy rock clusters framing the hot spring basin
-    const rockAngles = [0, 1.25, 2.5, 3.8, 5.05];
+    // Photorealistic mossy rock clusters (alternating two Poly Haven rock sets)
+    const rockAngles = [0, 1.05, 2.1, 3.15, 4.2, 5.25];
     rockAngles.forEach((a, i) => {
-      attachModel('rock_moss_set_01', {
-        targetSpan: i % 2 === 0 ? 1.15 : 0.92,
+      attachModel(i % 2 === 0 ? 'rock_moss_set_01' : 'rock_moss_set_02', {
+        targetSpan: i % 2 === 0 ? 1.18 : 0.96,
         pos: [Math.cos(a) * 1.18, -0.04, Math.sin(a) * 1.02],
         rotY: a + 0.8,
         parent: g,
@@ -196,12 +184,15 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     foamRing2.position.set(-0.32, 0.295, 0.2);
     g.add(foamRing1, foamRing2);
 
-    // Traditional hinoki wooden bath bucket & folded towel on rock rim
-    const hinokiMat = new THREE.MeshStandardMaterial({ color: '#d6b27c', roughness: 0.6 });
-    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.16, 16), hinokiMat);
-    bucket.position.set(-0.98, 0.32, 0.86);
+    // Real Poly Haven wooden bath bucket & folded towel on rock rim
+    attachModel('wooden_bucket_01', {
+      targetHeight: 0.24,
+      pos: [-0.98, 0.24, 0.86],
+      rotY: 0.4,
+      parent: g,
+    });
     const towel = createRoundedBox(0.28, 0.06, 0.2, 0.025, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.92 }), -0.68, 0.3, 0.98);
-    g.add(bucket, towel);
+    g.add(towel);
 
     // Bamboo shishi-odoshi pouring spout
     const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.95, 10), bambooMat);

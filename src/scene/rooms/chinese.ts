@@ -56,28 +56,25 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
   });
   root.add(createBox(OUTDOOR_W - 0.35, 0.08, 0.12, accentMat, OUTDOOR_CX, 0.78, 2.7));
 
-  // Blossoming plum tree in the outdoor courtyard
-  const plumGroup = new THREE.Group();
-  plumGroup.position.set(OUTDOOR_CX + 1.45, 0, -1.7);
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 2.05, 10), woodMat);
-  trunk.position.y = 1.0;
-  trunk.rotation.z = 0.28;
-  trunk.castShadow = true;
-  plumGroup.add(trunk);
-  const blossomMat = new THREE.MeshStandardMaterial({ color: '#f29eb3', roughness: 0.7 });
-  [
-    [-0.3, 2.05, 0.1, 0.48],
-    [0.24, 1.85, -0.2, 0.42],
-    [-0.58, 1.72, 0.2, 0.36],
-    [0.05, 2.38, -0.05, 0.38],
-  ].forEach(([x, y, z, r]) => {
-    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), blossomMat);
-    b.scale.set(1.2, 0.68, 1.1);
-    b.position.set(x, y, z);
-    b.castShadow = true;
-    plumGroup.add(b);
+  // Real Poly Haven courtyard tree, cabinet & stool
+  attachModel('tree_small_02', {
+    targetHeight: 2.85,
+    pos: [OUTDOOR_CX + 1.42, -0.04, -1.68],
+    rotY: -0.5,
+    parent: root,
   });
-  root.add(plumGroup);
+  attachModel('shrub_01', {
+    targetSpan: 0.9,
+    pos: [OUTDOOR_CX + 1.38, -0.04, 1.85],
+    rotY: 0.9,
+    parent: root,
+  });
+  attachModel('chinese_stool', {
+    targetHeight: 0.48,
+    pos: [INDOOR_CX + 1.1, 0, 1.48],
+    rotY: -0.4,
+    parent: root,
+  });
 
   // =========================================================================
   // 1. INDOOR HERO: CARVED BRASS BRAZIER (realistic glowing charcoal fire)
@@ -124,10 +121,10 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
     const g = new THREE.Group();
     g.position.set(OUTDOOR_CX - 0.1, 0, 0.2);
 
-    // Photorealistic mossy rock clusters & ferns around pond edge
-    [0.15, 1.4, 2.7, 3.9, 5.15].forEach((a, i) => {
-      attachModel('rock_moss_set_01', {
-        targetSpan: i % 2 === 0 ? 1.1 : 0.88,
+    // Photorealistic mossy rock clusters (alternating both Poly Haven rock sets)
+    [0.15, 1.2, 2.25, 3.3, 4.35, 5.4].forEach((a, i) => {
+      attachModel(i % 2 === 0 ? 'rock_moss_set_01' : 'rock_moss_set_02', {
+        targetSpan: i % 2 === 0 ? 1.12 : 0.9,
         pos: [Math.cos(a) * 1.24, -0.05, Math.sin(a) * 1.05],
         rotY: a + 0.6,
         parent: g,

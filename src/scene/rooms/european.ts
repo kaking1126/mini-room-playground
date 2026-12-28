@@ -59,21 +59,29 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
   }
   root.add(createBox(OUTDOOR_W - 0.3, 0.06, 0.08, ironMat, OUTDOOR_CX, 0.78, 2.75));
 
-  // Manicured boxwood topiary planters
+  // Real Poly Haven planter boxes, shrubs & classic European street lamp
   [
-    [OUTDOOR_CX + 1.55, -1.95],
-    [OUTDOOR_CX + 1.55, 1.95],
-  ].forEach(([tx, tz]) => {
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.42, 12), limestoneMat);
-    pot.position.set(tx, 0.21, tz);
-    const bush = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 14, 12),
-      new THREE.MeshStandardMaterial({ color: '#395c38', roughness: 0.88 })
-    );
-    bush.position.set(tx, 0.68, tz);
-    pot.castShadow = true;
-    bush.castShadow = true;
-    root.add(pot, bush);
+    [OUTDOOR_CX + 1.5, -1.92],
+    [OUTDOOR_CX + 1.5, 1.88],
+  ].forEach(([tx, tz], idx) => {
+    attachModel('planter_box_01', {
+      targetSpan: 0.72,
+      pos: [tx, -0.04, tz],
+      rotY: idx * 1.57,
+      parent: root,
+    });
+    attachModel('shrub_01', {
+      targetSpan: 0.78,
+      pos: [tx, 0.28, tz],
+      rotY: idx * 2.1,
+      parent: root,
+    });
+  });
+  attachModel('street_lamp_01', {
+    targetHeight: 2.95,
+    pos: [OUTDOOR_CX - 1.75, -0.04, -2.05],
+    rotY: 0.5,
+    parent: root,
   });
 
   // Overhead terrace string lights
@@ -245,23 +253,21 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
     const g = new THREE.Group();
     g.position.set(OUTDOOR_CX - 0.4, 0, 1.65);
 
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 20), limestoneMat);
-    top.position.y = 0.72;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.72, 10), ironMat);
-    stem.position.y = 0.36;
-    const candle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, 0.1, 10),
-      new THREE.MeshStandardMaterial({ color: '#f7efd8', roughness: 0.4 })
-    );
-    candle.position.y = 0.79;
-    const flame = new THREE.Mesh(
-      new THREE.SphereGeometry(0.03, 8, 8),
-      new THREE.MeshBasicMaterial({ color: '#ffd97d' })
-    );
-    flame.position.y = 0.88;
-    const light = new THREE.PointLight('#ffbd63', 1.6, 4.2, 1.8);
+    // Real Poly Haven outdoor bistro table & chair set + vintage oil lamp
+    attachModel('outdoor_table_chair_set_01', {
+      targetSpan: 1.55,
+      pos: [0, -0.04, 0],
+      rotY: -0.35,
+      parent: g,
+    });
+    attachModel('vintage_oil_lamp', {
+      targetHeight: 0.34,
+      pos: [0, 0.72, 0],
+      parent: g,
+    });
+    const light = new THREE.PointLight('#ffbd63', 2.0, 4.8, 1.7);
     light.position.y = 0.96;
-    g.add(top, stem, candle, flame, light);
+    g.add(light);
 
     enableShadows(g);
     root.add(g);
@@ -271,7 +277,7 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
         id: 'eu-bistro',
         name: 'Bistro Table & String Lights',
         shortLabel: 'Bistro Lights',
-        description: 'Candlelit wrought-iron café table beneath warm European terrace string lights.',
+        description: 'Classic café table and chairs lit by a vintage oil lamp beneath terrace string lights.',
         icon: '🕯️',
         cameraPos: [OUTDOOR_CX + 0.65, 1.25, 2.95],
         cameraTarget: [OUTDOOR_CX - 0.4, 0.82, 1.65],
@@ -282,9 +288,8 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active) {
-        flame.visible = active;
-        flame.scale.setScalar(0.9 + Math.sin(elapsed * 12) * 0.15);
-        light.intensity = active ? 1.6 : 0;
+        const flick = 0.92 + Math.sin(elapsed * 9) * 0.08;
+        light.intensity = active ? 2.0 * flick : 0;
         strings.update(elapsed, active);
       },
     });
