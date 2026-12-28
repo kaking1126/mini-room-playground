@@ -160,13 +160,71 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     attachModel('fern_02', { targetHeight: 0.65, pos: [-1.15, -0.04, -0.95], rotY: 0.5, parent: g });
     attachModel('fern_02', { targetHeight: 0.52, pos: [1.32, -0.04, 0.78], rotY: -1.1, parent: g });
 
-    // Animated milky-mineral thermal onsen water (distinct from Chinese koi pond)
+    // === Solid 3D Hinoki Cedar Wooden Onsen Tub (prevents flat disc look from eye level) ===
+    const hinokiWallMat = createWoodPBR('#a87a4e', 8, 2, 1, 0.58);
+    const hinokiRimMat = createWoodPBR('#bf9060', 4, 2, 1, 0.52);
+    const ironHoopMat = new THREE.MeshStandardMaterial({
+      color: '#25272b',
+      metalness: 0.85,
+      roughness: 0.36,
+    });
+    const innerStoneMat = createStonePBR('#3d484d', 2, 2);
+
+    // Outer solid tapered wooden tub wall (using open LatheGeometry with thickness)
+    const tubHeight = 0.56;
+    const tubOuterR = 1.24;
+    const tubInnerR = 1.08;
+    const tubProfile = [
+      new THREE.Vector2(0.0, 0.02),
+      new THREE.Vector2(tubOuterR - 0.06, 0.02),
+      new THREE.Vector2(tubOuterR, tubHeight),
+      new THREE.Vector2(tubInnerR, tubHeight),
+      new THREE.Vector2(tubInnerR - 0.04, 0.14),
+      new THREE.Vector2(0.0, 0.14),
+    ];
+    const tubMesh = new THREE.Mesh(new THREE.LatheGeometry(tubProfile, 40), hinokiWallMat);
+    tubMesh.scale.set(1.06, 1, 0.9);
+    tubMesh.castShadow = true;
+    tubMesh.receiveShadow = true;
+    g.add(tubMesh);
+
+    // Wide beveled Hinoki wooden lip / rim cap around top of tub
+    const rimRing = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.095, 12, 40), hinokiRimMat);
+    rimRing.rotation.x = Math.PI / 2;
+    rimRing.scale.set(1.06, 0.9, 0.58);
+    rimRing.position.y = tubHeight;
+    rimRing.castShadow = true;
+    rimRing.receiveShadow = true;
+    g.add(rimRing);
+
+    // Two dark iron barrel binding hoops wrapping the wooden tub
+    [0.18, 0.41].forEach((hy, idx) => {
+      const hr = tubOuterR - (idx === 0 ? 0.042 : 0.014);
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(hr, 0.018, 8, 40), ironHoopMat);
+      hoop.rotation.x = Math.PI / 2;
+      hoop.scale.set(1.06, 0.9, 1);
+      hoop.position.y = hy;
+      g.add(hoop);
+    });
+
+    // Dark mineral stone floor inside the tub so water reads with real depth
+    const tubFloor = new THREE.Mesh(new THREE.CircleGeometry(tubInnerR - 0.03, 36), innerStoneMat);
+    tubFloor.rotation.x = -Math.PI / 2;
+    tubFloor.scale.set(1.06, 0.9, 1);
+    tubFloor.position.y = 0.15;
+    tubFloor.receiveShadow = true;
+    g.add(tubFloor);
+
+    // Wooden stepping bench at front edge of the onsen tub
+    g.add(createRoundedBox(0.92, 0.24, 0.36, 0.02, hinokiRimMat, -0.35, 0.12, 1.24));
+
+    // Animated milky-mineral thermal onsen water recessed cleanly INSIDE the wooden tub
     const waterMat = createWaterMaterial('#497d8a', '#b6dde6');
-    waterMat.uniforms.uOpacity.value = 0.9;
-    const waterMesh = new THREE.Mesh(new THREE.CircleGeometry(1.36, 36), waterMat);
+    waterMat.uniforms.uOpacity.value = 0.88;
+    const waterMesh = new THREE.Mesh(new THREE.CircleGeometry(tubInnerR + 0.01, 36), waterMat);
     waterMesh.rotation.x = -Math.PI / 2;
     waterMesh.scale.set(1.06, 0.9, 1);
-    waterMesh.position.y = 0.28;
+    waterMesh.position.y = 0.46;
     g.add(waterMesh);
 
     // Subtle rising white mineral foam rings on surface
@@ -176,30 +234,30 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
       opacity: 0.42,
       depthWrite: false,
     });
-    const foamRing1 = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 24), foamMat);
+    const foamRing1 = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 24), foamMat);
     foamRing1.rotation.x = -Math.PI / 2;
-    foamRing1.position.set(0.58, 0.295, -0.25);
-    const foamRing2 = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.2, 24), foamMat);
+    foamRing1.position.set(0.56, 0.475, -0.22);
+    const foamRing2 = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.18, 24), foamMat);
     foamRing2.rotation.x = -Math.PI / 2;
-    foamRing2.position.set(-0.32, 0.295, 0.2);
+    foamRing2.position.set(-0.28, 0.475, 0.18);
     g.add(foamRing1, foamRing2);
 
-    // Real Poly Haven wooden bath bucket & folded towel on rock rim
+    // Real Poly Haven wooden bath bucket & folded towel seated right on the wooden rim
     attachModel('wooden_bucket_01', {
       targetHeight: 0.24,
-      pos: [-0.98, 0.24, 0.86],
+      pos: [-0.94, tubHeight + 0.03, 0.56],
       rotY: 0.4,
       parent: g,
     });
-    const towel = createRoundedBox(0.28, 0.06, 0.2, 0.025, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.92 }), -0.68, 0.3, 0.98);
+    const towel = createRoundedBox(0.28, 0.06, 0.2, 0.025, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.92 }), -0.62, tubHeight + 0.065, 0.84);
     g.add(towel);
 
-    // Bamboo shishi-odoshi pouring spout
-    const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.95, 10), bambooMat);
+    // Bamboo shishi-odoshi pouring spout arched over the wooden rim
+    const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.98, 10), bambooMat);
     spout.rotation.z = 1.28;
-    spout.position.set(1.02, 0.72, -0.25);
+    spout.position.set(1.06, 0.88, -0.22);
     const stream = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.036, 0.44, 8),
+      new THREE.CylinderGeometry(0.024, 0.034, 0.38, 8),
       new THREE.MeshStandardMaterial({
         color: '#dff6fa',
         transparent: true,
@@ -207,17 +265,17 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
         roughness: 0.08,
       })
     );
-    stream.position.set(0.62, 0.46, -0.25);
+    stream.position.set(0.64, 0.64, -0.22);
     g.add(spout, stream);
 
     // Thick lush rising hot spring steam plumes
-    const steam = createSteamPlumeCluster(10, 1.55, 1.85, '#f4f9fc');
-    steam.group.position.y = 0.28;
+    const steam = createSteamPlumeCluster(10, 1.45, 1.85, '#f4f9fc');
+    steam.group.position.y = 0.46;
     g.add(steam.group);
 
     // Underwater warm amber glow
     const onsenLight = new THREE.PointLight('#6dd4d4', 1.5, 4.8, 1.8);
-    onsenLight.position.set(0, 0.35, 0);
+    onsenLight.position.set(0, 0.55, 0);
     g.add(onsenLight);
 
     enableShadows(g);
