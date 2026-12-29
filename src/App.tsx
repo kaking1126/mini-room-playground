@@ -14,9 +14,26 @@ import type {
   WeatherType,
 } from './types';
 
-const INDOOR_FIREPLACE_IDS = new Set(['jp-irori', 'cn-brazier', 'eu-fireplace', 'us-fireplace']);
-const STYLE_HOTKEYS: HousingStyle[] = ['japanese', 'chinese', 'european', 'american'];
-const TOTAL_DISCOVERABLE_ITEMS = 36;
+const INDOOR_FIREPLACE_IDS = new Set([
+  'jp-irori',
+  'cn-brazier',
+  'kr-ondol',
+  'tw-stove',
+  'eu-fireplace',
+  'uk-fireplace',
+  'de-hearth',
+  'us-fireplace',
+]);
+const STYLE_HOTKEYS: HousingStyle[] = [
+  'japan',
+  'china',
+  'korea',
+  'taiwan',
+  'france',
+  'england',
+  'germany',
+  'america',
+];
 
 export default function App() {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -29,8 +46,8 @@ export default function App() {
   const viewModeRef = useRef<ViewMode>('street');
   const drawerOpenRef = useRef(false);
 
-  const [style, setStyle] = useState<HousingStyle>('japanese');
-  const [palette, setPalette] = useState<PalettePreset>(getStyleMeta('japanese').palettes[0]);
+  const [style, setStyle] = useState<HousingStyle>('japan');
+  const [palette, setPalette] = useState<PalettePreset>(getStyleMeta('japan').palettes[0]);
   const [weather, setWeather] = useState<WeatherType>('clear');
   const [audioMode, setAudioMode] = useState<AudioMode>('fireplace');
   const [viewMode, setViewMode] = useState<ViewMode>('street');
@@ -44,6 +61,7 @@ export default function App() {
   const [itemActive, setItemActive] = useState<Record<string, boolean>>({});
   const [itemCycle, setItemCycle] = useState<Record<string, number>>({});
   const [discoveredIds, setDiscoveredIds] = useState<Set<string>>(() => new Set());
+  const [totalDiscoverableItems, setTotalDiscoverableItems] = useState(48);
   const [cozyScore, setCozyScore] = useState(0);
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -119,7 +137,7 @@ export default function App() {
 
   useEffect(() => {
     if (!hostRef.current) return;
-    const engine = new RoomEngine(hostRef.current, 'japanese', {
+    const engine = new RoomEngine(hostRef.current, 'japan', {
       onItemsChanged: setItems,
       onHoverChange: setHoverInfo,
       onFocusChange: (item) => {
@@ -151,7 +169,12 @@ export default function App() {
         setLoadPercent(pct);
         setLoadLabel(label);
       },
-      onReady: () => setIsReady(true),
+      onReady: (totalItems?: number) => {
+        if (typeof totalItems === 'number' && totalItems > 0) {
+          setTotalDiscoverableItems(totalItems);
+        }
+        setIsReady(true);
+      },
       onCarBeep: () => {
         audioRef.current?.playCarHorn();
         addScore(10, '+10 Beep-beep!', 'default');
@@ -194,7 +217,7 @@ export default function App() {
     }
   }, [audioMode, focusedItem, itemActive]);
 
-  // Keyboard shortcuts: 1-4 houses, Tab toggle view, ArrowLeft/Right cycle items, Esc back out
+  // Keyboard shortcuts: 1-8 houses, Tab toggle view, ArrowLeft/Right cycle items, Esc back out
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -206,7 +229,7 @@ export default function App() {
         }
       }
 
-      if (e.key >= '1' && e.key <= '4') {
+      if (e.key >= '1' && e.key <= '8') {
         const targetStyle = STYLE_HOTKEYS[Number(e.key) - 1];
         if (targetStyle) {
           handleSelectStyle(targetStyle);
@@ -269,7 +292,7 @@ export default function App() {
           <div className="glass-panel loading-card">
             <div className="loading-title">Loading Neighborhood</div>
             <div className="loading-subtitle">
-              Preloading 4 two-story houses &amp; Poly Haven models…
+              Preloading 8 two-story houses &amp; Poly Haven models…
             </div>
             <div className="loading-bar-track">
               <div
@@ -297,7 +320,7 @@ export default function App() {
         itemActive={itemActive}
         itemCycle={itemCycle}
         discoveredIds={discoveredIds}
-        totalItemsCount={TOTAL_DISCOVERABLE_ITEMS}
+        totalItemsCount={totalDiscoverableItems}
         cozyScore={cozyScore}
         perfStats={perfStats}
         toasts={toasts}

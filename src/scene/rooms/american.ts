@@ -37,7 +37,7 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
   const rockMat = createStonePBR('#726f68', 1, 1);
 
   const shell = createIndoorOutdoorShell({
-    style: 'american',
+    style: 'america',
     indoorFloorMat: floorMat,
     outdoorFloorMat: deckMat,
     wallBackMat,
@@ -558,9 +558,9 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
     g.add(createBox(2.95, 0.03, 2.75, rugMat, -1.15, 0.025, -0.92));
 
     // Back wall: National Park Starry Mountain & Cabin Sunset posters
-    const parkArt = createFramedPainting(1.38, 0.96, woodMat, createCulturalPaintingTexture('american', 0));
+    const parkArt = createFramedPainting(1.38, 0.96, woodMat, createCulturalPaintingTexture('america', 0));
     parkArt.position.set(-1.18, 1.78, -2.84);
-    const sunsetArt = createFramedPainting(1.12, 0.78, woodMat, createCulturalPaintingTexture('american', 1));
+    const sunsetArt = createFramedPainting(1.12, 0.78, woodMat, createCulturalPaintingTexture('america', 1));
     sunsetArt.position.set(1.05, 1.74, -2.84);
     g.add(parkArt, sunsetArt);
 

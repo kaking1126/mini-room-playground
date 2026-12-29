@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { TIME_PRESETS } from '../data/styles';
 import type { HousingStyle, TimeOfDay, WeatherType } from '../types';
 import { attachModel, createPolyHavenPBR } from './assets';
-import { createBarkPBR } from './pbr';
+import { createBarkPBR, createStonePBR } from './pbr';
 import { createEmberBedMaterial, createFlameMaterial, createSteamMaterial } from './shaders';
 
 /** Combined indoor + outdoor cutaway diorama dimensions */
@@ -22,13 +22,38 @@ export const INDOOR_CX = -TOTAL_W / 2 + INDOOR_W / 2; // -2.3
 export const PARTITION_X = -TOTAL_W / 2 + INDOOR_W; // +0.5
 export const OUTDOOR_CX = PARTITION_X + OUTDOOR_W / 2; // +2.8
 
-/** Street positions for all 4 side-by-side two-story houses */
-export const HOUSE_X: Record<HousingStyle, number> = {
-  japanese: -21,
-  chinese: -7,
-  european: 7,
-  american: 21,
+/** Street placement for all 8 two-story houses facing each other across the avenue */
+export interface HousePlacement {
+  x: number;
+  z: number;
+  rotY: number;
+  side: 'north' | 'south';
+}
+
+export const HOUSE_PLACEMENTS: Record<HousingStyle, HousePlacement> = {
+  japan:   { x: -21, z: 0,    rotY: 0,       side: 'north' },
+  china:   { x: -7,  z: 0,    rotY: 0,       side: 'north' },
+  korea:   { x: 7,   z: 0,    rotY: 0,       side: 'north' },
+  taiwan:  { x: 21,  z: 0,    rotY: 0,       side: 'north' },
+  france:  { x: -21, z: 17.9, rotY: Math.PI, side: 'south' },
+  england: { x: -7,  z: 17.9, rotY: Math.PI, side: 'south' },
+  germany: { x: 7,   z: 17.9, rotY: Math.PI, side: 'south' },
+  america: { x: 21,  z: 17.9, rotY: Math.PI, side: 'south' },
 };
+
+export function localToWorld(
+  style: HousingStyle,
+  local: [number, number, number]
+): THREE.Vector3 {
+  const p = HOUSE_PLACEMENTS[style];
+  const cos = Math.cos(p.rotY);
+  const sin = Math.sin(p.rotY);
+  return new THREE.Vector3(
+    p.x + local[0] * cos + local[2] * sin,
+    local[1],
+    p.z - local[0] * sin + local[2] * cos
+  );
+}
 
 export function enableShadows(obj: THREE.Object3D, cast = true, receive = true): void {
   obj.traverse((child) => {
@@ -119,7 +144,7 @@ export function createIndoorOutdoorShell(options: {
   outdoorBackHeight?: number;
   partitionDoorOpenable?: boolean;
 }): IndoorOutdoorShellHandle {
-  const style: HousingStyle = options.style ?? 'japanese';
+  const style: HousingStyle = options.style ?? 'japan';
   const group = new THREE.Group();
   const halfD = DIORAMA_D / 2;
 
@@ -254,10 +279,21 @@ export function createIndoorOutdoorShell(options: {
   group.add(balcSlab);
 
   // Style-matched balcony railing
+  const railColorByStyle: Record<HousingStyle, string> = {
+    japan: '#6b472d',
+    china: '#a62f25',
+    korea: '#8c5e35',
+    taiwan: '#8c3b2b',
+    france: '#23262b',
+    england: '#23262b',
+    germany: '#4f3524',
+    america: '#7a5233',
+  };
+  const isWroughtIron = style === 'france' || style === 'england';
   const railMat = new THREE.MeshStandardMaterial({
-    color: style === 'chinese' ? '#a62f25' : style === 'european' ? '#23262b' : style === 'japanese' ? '#6b472d' : '#7a5233',
-    roughness: style === 'european' ? 0.45 : 0.62,
-    metalness: style === 'european' ? 0.72 : 0.05,
+    color: railColorByStyle[style],
+    roughness: isWroughtIron ? 0.45 : 0.62,
+    metalness: isWroughtIron ? 0.72 : 0.05,
   });
   const railH = 0.88;
   const rEdgeX = PARTITION_X + balcW - 0.06;
@@ -297,10 +333,14 @@ export function createIndoorOutdoorShell(options: {
 
   // === Full 2-Story House Roof (Real PBR Roof Slates), Eaves & Chimney ===
   const roofColorByStyle: Record<HousingStyle, string> = {
-    japanese: '#4b5058',
-    chinese: '#7a3f32',
-    european: '#52565f',
-    american: '#4d4138',
+    japan: '#4b5058',
+    china: '#7a3f32',
+    korea: '#3e434d',
+    taiwan: '#8c3b2b',
+    france: '#484d59',
+    england: '#454b54',
+    germany: '#52392c',
+    america: '#4d4138',
   };
   const roofMat = createPolyHavenPBR('roof_tiles', {
     repeatX: 4,
@@ -312,7 +352,7 @@ export function createIndoorOutdoorShell(options: {
   const roofOverhangW = INDOOR_W + 1.05;
   const roofDepth = DIORAMA_D + 0.9;
   const slopeLen = roofDepth * 0.56;
-  const slopeAngle = 0.42;
+  const slopeAngle = style === 'germany' ? 0.52 : 0.42;
 
   // Back sloped roof panel (always visible so interior stays framed against the sky)
   const backRoof = createBox(roofOverhangW, 0.14, slopeLen, roofMat, INDOOR_CX - 0.15, TOTAL_H + 0.72, -halfD * 0.55 - 0.18);
@@ -348,7 +388,7 @@ export function createIndoorOutdoorShell(options: {
   const chimneyMat = createPolyHavenPBR('red_brick_03', {
     repeatX: 1.0,
     repeatY: 2.2,
-    colorTint: style === 'american' ? '#a65d48' : '#7a726c',
+    colorTint: style === 'america' ? '#a65d48' : style === 'taiwan' ? '#9e4736' : '#7a726c',
     normalScale: 1.1,
   });
   group.add(createBox(0.68, 2.0, 0.68, chimneyMat, INDOOR_CX - 0.5, TOTAL_H + 1.2, -halfD + 0.25));
@@ -390,11 +430,15 @@ export function createIndoorOutdoorShell(options: {
   addFrontSeg(winCx + winW / 2, xRight, 0, WALL_H);
 
   // Mid-level architectural belt / tiled eave separating Level 1 and Level 2
-  if (style === 'japanese' || style === 'chinese') {
+  if (style === 'japan' || style === 'china' || style === 'korea' || style === 'taiwan') {
     const midEave = createBox(INDOOR_W + 0.72, 0.1, 0.85, roofMat, INDOOR_CX - 0.1, LEVEL2_Y + 0.02, halfD + WALL_T + 0.34);
     midEave.rotation.x = 0.28;
     exteriorGroup.add(midEave);
-    const beltColor = style === 'chinese' ? '#a62f25' : '#5e412c';
+    const beltColor =
+      style === 'china' ? '#a62f25'
+      : style === 'korea' ? '#6b4528'
+      : style === 'taiwan' ? '#9e4736'
+      : '#5e412c';
     exteriorGroup.add(
       createBox(INDOOR_W + 0.78, 0.09, 0.12, new THREE.MeshStandardMaterial({ color: beltColor, roughness: 0.55 }), INDOOR_CX - 0.1, LEVEL2_Y - 0.1, halfD + WALL_T + 0.72)
     );
@@ -407,9 +451,19 @@ export function createIndoorOutdoorShell(options: {
   exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.1, 0.14, 0.14, options.trimMat, INDOOR_CX - WALL_T / 2, TOTAL_H - 0.04, halfD + WALL_T + 0.03));
 
   // Framed wooden Front Entry Door + brass handle + porch canopy + lantern
+  const doorColorByStyle: Record<HousingStyle, string> = {
+    japan: '#6b472d',
+    china: '#8c2820',
+    korea: '#6b4528',
+    taiwan: '#7a2e22',
+    france: '#1d2738',
+    england: '#1f4232',
+    germany: '#4f3524',
+    america: '#4a3222',
+  };
   const doorMat = new THREE.MeshStandardMaterial({
-    color: style === 'chinese' ? '#8c2820' : style === 'japanese' ? '#6b472d' : '#4a3222',
-    roughness: 0.55,
+    color: doorColorByStyle[style],
+    roughness: style === 'england' || style === 'france' ? 0.38 : 0.55,
   });
   exteriorGroup.add(createBox(doorW - 0.08, doorH - 0.06, 0.08, doorMat, doorCx, doorH / 2 - 0.01, zFront - 0.02));
   exteriorGroup.add(createBox(0.09, doorH + 0.08, WALL_T + 0.08, options.trimMat, doorCx - doorW / 2 - 0.02, doorH / 2, zFront));
@@ -518,24 +572,167 @@ export function createIndoorOutdoorShell(options: {
   exteriorGroup.add(rightGable);
 
   // Style-specific exterior architectural accents
-  if (style === 'european') {
+  if (style === 'france') {
+    // Parisian dormer window on roof
     const dormer = createBox(1.25, 0.95, 1.15, options.wallBackMat, INDOOR_CX + 0.55, TOTAL_H + 1.05, halfD * 0.42);
     const dormerRoof = createBox(1.42, 0.12, 1.28, roofMat, INDOOR_CX + 0.55, TOTAL_H + 1.56, halfD * 0.42);
     const dormerGlass = createBox(0.76, 0.62, 0.06, winGlassMat, INDOOR_CX + 0.55, TOTAL_H + 1.06, halfD * 0.42 + 0.58);
     exteriorGroup.add(dormer, dormerRoof, dormerGlass);
-  } else if (style === 'japanese' || style === 'chinese') {
+
+    // Cream stone cornice band
+    const corniceMat = new THREE.MeshStandardMaterial({ color: '#ece5d8', roughness: 0.72 });
+    exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.24, 0.18, 0.22, corniceMat, INDOOR_CX - WALL_T / 2, TOTAL_H - 0.02, zFront + 0.12));
+
+    // Black wrought-iron Juliet balcony bars in front of BOTH Level 2 windows
+    const julietIronMat = new THREE.MeshStandardMaterial({ color: '#23262b', metalness: 0.72, roughness: 0.42 });
+    [uWin1X, uWin2X].forEach((wx) => {
+      const jy = uWinY - uWinH / 2 + 0.28;
+      exteriorGroup.add(createBox(uWinW + 0.24, 0.05, 0.05, julietIronMat, wx, jy + 0.22, zFront + 0.2));
+      exteriorGroup.add(createBox(uWinW + 0.24, 0.04, 0.04, julietIronMat, wx, jy - 0.22, zFront + 0.2));
+      for (let b = -3; b <= 3; b++) {
+        exteriorGroup.add(createBox(0.032, 0.48, 0.032, julietIronMat, wx + b * 0.22, jy, zFront + 0.2));
+      }
+      exteriorGroup.add(createBox(0.04, 0.04, 0.22, julietIronMat, wx - uWinW / 2 - 0.08, jy + 0.22, zFront + 0.1));
+      exteriorGroup.add(createBox(0.04, 0.04, 0.22, julietIronMat, wx + uWinW / 2 + 0.08, jy + 0.22, zFront + 0.1));
+    });
+
+    // Arched dark navy door trim accent
+    const archTrim = new THREE.Mesh(
+      new THREE.TorusGeometry(doorW / 2 + 0.04, 0.06, 8, 20, Math.PI),
+      new THREE.MeshStandardMaterial({ color: '#1d2738', roughness: 0.42 })
+    );
+    archTrim.position.set(doorCx, doorH - 0.08, zFront + 0.09);
+    exteriorGroup.add(archTrim);
+  } else if (style === 'england') {
+    // Georgian white/cream window lintels & sills
+    const georgianMat = new THREE.MeshStandardMaterial({ color: '#f2ede3', roughness: 0.65 });
+    [
+      [winCx, winCy, winW, winH],
+      [uWin1X, uWinY, uWinW, uWinH],
+      [uWin2X, uWinY, uWinW, uWinH],
+    ].forEach(([wx, wy, ww, wh]) => {
+      exteriorGroup.add(createBox(ww + 0.26, 0.14, 0.16, georgianMat, wx, wy + wh / 2 + 0.08, zFront + 0.08));
+      exteriorGroup.add(createBox(ww + 0.24, 0.11, 0.2, georgianMat, wx, wy - wh / 2 - 0.05, zFront + 0.1));
+    });
+    // Brass door knocker & fanlight transom accent above deep British racing green door
+    const brassMat = new THREE.MeshStandardMaterial({ color: '#d8ab4e', metalness: 0.88, roughness: 0.24 });
+    const knocker = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.014, 8, 16), brassMat);
+    knocker.position.set(doorCx, 1.48, zFront + 0.08);
+    exteriorGroup.add(knocker);
+    const fanlight = new THREE.Mesh(new THREE.CircleGeometry(doorW * 0.42, 18, 0, Math.PI), winGlassMat);
+    fanlight.position.set(doorCx, doorH - 0.06, zFront + 0.08);
+    exteriorGroup.add(fanlight);
+    // Stone front portico columns
+    const porticoMat = new THREE.MeshStandardMaterial({ color: '#dfd9cc', roughness: 0.72 });
+    [-doorW / 2 - 0.24, doorW / 2 + 0.24].forEach((ox) => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, doorH + 0.26, 12), porticoMat);
+      col.position.set(doorCx + ox, (doorH + 0.26) / 2, halfD + WALL_T + 0.56);
+      col.castShadow = true;
+      exteriorGroup.add(col);
+      exteriorGroup.add(createBox(0.24, 0.12, 0.24, porticoMat, doorCx + ox, 0.06, halfD + WALL_T + 0.56));
+    });
+  } else if (style === 'germany') {
+    // Unmistakable Bavarian Fachwerk dark exposed timber beams on Level 1 & Level 2 front facade
+    const beamMat = new THREE.MeshStandardMaterial({ color: '#3b281c', roughness: 0.72 });
+    const bz = zFront + 0.14;
+    // Horizontal beams
+    [0.12, LEVEL2_Y - 0.12, LEVEL2_Y + 0.16, TOTAL_H - 0.12].forEach((by) => {
+      exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.06, 0.13, 0.08, beamMat, INDOOR_CX - WALL_T / 2, by, bz));
+    });
+    // Vertical posts
+    [xLeft + 0.12, xLeft + 1.55, INDOOR_CX, xRight - 1.55, xRight - 0.12].forEach((bx) => {
+      exteriorGroup.add(createBox(0.13, TOTAL_H - 0.16, 0.08, beamMat, bx, TOTAL_H / 2, bz));
+    });
+    // Diagonal Fachwerk cross-braces on Level 1 & Level 2
+    const addBrace = (x1: number, y1: number, x2: number, y2: number) => {
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const brace = createBox(len, 0.11, 0.075, beamMat, (x1 + x2) / 2, (y1 + y2) / 2, bz);
+      brace.rotation.z = ang;
+      exteriorGroup.add(brace);
+    };
+    // Level 1 left & right diagonal braces
+    addBrace(xLeft + 0.16, 0.2, xLeft + 1.48, LEVEL2_Y - 0.18);
+    addBrace(xLeft + 0.16, LEVEL2_Y - 0.18, xLeft + 1.48, 0.2);
+    addBrace(xRight - 1.48, 0.2, xRight - 0.16, LEVEL2_Y - 0.18);
+    // Level 2 diagonal braces framing the upper windows
+    addBrace(xLeft + 0.16, LEVEL2_Y + 0.22, uWin1X - uWinW / 2 - 0.08, TOTAL_H - 0.2);
+    addBrace(uWin2X + uWinW / 2 + 0.08, LEVEL2_Y + 0.22, xRight - 0.16, TOTAL_H - 0.2);
+    addBrace(INDOOR_CX - 0.35, LEVEL2_Y + 0.22, INDOOR_CX + 0.35, TOTAL_H - 0.2);
+    addBrace(INDOOR_CX + 0.35, LEVEL2_Y + 0.22, INDOOR_CX - 0.35, TOTAL_H - 0.2);
+
+    // Wooden window flower boxes with green foliage & red blooms under BOTH Level 2 windows
+    const boxWoodMat = new THREE.MeshStandardMaterial({ color: '#5c3d26', roughness: 0.72 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#3b6e3c', roughness: 0.8 });
+    const bloomMat = new THREE.MeshStandardMaterial({ color: '#cc3535', roughness: 0.65 });
+    [uWin1X, uWin2X].forEach((wx) => {
+      const fy = uWinY - uWinH / 2 - 0.14;
+      exteriorGroup.add(createBox(uWinW + 0.18, 0.18, 0.24, boxWoodMat, wx, fy, zFront + 0.18));
+      for (let i = -2; i <= 2; i++) {
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), leafMat);
+        bush.position.set(wx + i * 0.26, fy + 0.12, zFront + 0.2);
+        exteriorGroup.add(bush);
+        const flower = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 6), bloomMat);
+        flower.position.set(wx + i * 0.26 + (i % 2 === 0 ? 0.04 : -0.04), fy + 0.19, zFront + 0.25);
+        exteriorGroup.add(flower);
+      }
+    });
+  } else if (style === 'korea') {
+    // Flared warm wooden cheoma eave beams & stone lower facade plinth
+    const cheomaMat = new THREE.MeshStandardMaterial({ color: '#6b4528', roughness: 0.6 });
+    const plinthMat = createStonePBR('#7d7b74', 2, 1);
+    const latticeMat = new THREE.MeshStandardMaterial({ color: '#8c5e35', roughness: 0.58 });
+    exteriorGroup.add(createBox(roofOverhangW + 0.42, 0.13, 0.16, cheomaMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.66));
+    exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.1, 0.58, 0.12, plinthMat, INDOOR_CX - WALL_T / 2, 0.29, zFront + 0.08));
+    // Hanok wooden lattice window mullions
+    [
+      [winCx, winCy, winW, winH],
+      [uWin1X, uWinY, uWinW, uWinH],
+      [uWin2X, uWinY, uWinW, uWinH],
+    ].forEach(([wx, wy, ww, wh]) => {
+      for (const ox of [-ww * 0.25, ww * 0.25]) {
+        exteriorGroup.add(createBox(0.032, wh, 0.065, latticeMat, wx + ox, wy, zFront + 0.02));
+      }
+      for (const oy of [-wh * 0.25, wh * 0.25]) {
+        exteriorGroup.add(createBox(ww, 0.032, 0.065, latticeMat, wx, wy + oy, zFront + 0.02));
+      }
+    });
+  } else if (style === 'taiwan') {
+    // Curved red-tile eave beam, ochre/red-brick trim & pair of glowing red Jiufen lanterns flanking the door
+    const brickTrimMat = new THREE.MeshStandardMaterial({ color: '#9e4736', roughness: 0.72 });
+    exteriorGroup.add(createBox(roofOverhangW + 0.34, 0.12, 0.14, brickTrimMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.66));
+    exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.1, 0.48, 0.1, brickTrimMat, INDOOR_CX - WALL_T / 2, 0.24, zFront + 0.07));
+    const lanternGlowMat = new THREE.MeshStandardMaterial({
+      color: '#d92c23',
+      emissive: '#ff4928',
+      emissiveIntensity: 1.65,
+      roughness: 0.45,
+    });
+    const rodMat = new THREE.MeshStandardMaterial({ color: '#3b2418', roughness: 0.6 });
+    const tasselMat = new THREE.MeshStandardMaterial({ color: '#d8ab4e', roughness: 0.5 });
+    [-doorW / 2 - 0.3, doorW / 2 + 0.3].forEach((ox) => {
+      const lx = doorCx + ox;
+      const lz = halfD + WALL_T + 0.56;
+      exteriorGroup.add(createBox(0.025, 0.26, 0.025, rodMat, lx, doorH + 0.18, lz));
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), lanternGlowMat);
+      lantern.scale.set(0.95, 1.18, 0.95);
+      lantern.position.set(lx, doorH - 0.02, lz);
+      exteriorGroup.add(lantern);
+      exteriorGroup.add(createBox(0.04, 0.18, 0.04, tasselMat, lx, doorH - 0.28, lz));
+    });
+  } else if (style === 'japan' || style === 'china') {
     const eaveAccentMat = new THREE.MeshStandardMaterial({
-      color: style === 'chinese' ? '#a62f25' : '#5e412c',
+      color: style === 'china' ? '#a62f25' : '#5e412c',
       roughness: 0.55,
     });
     exteriorGroup.add(createBox(roofOverhangW + 0.28, 0.12, 0.14, eaveAccentMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.64));
-  } else if (style === 'american') {
+  } else if (style === 'america') {
     exteriorGroup.add(createBox(0.14, doorH + 0.34, 0.14, options.trimMat, doorCx - doorW / 2 - 0.26, (doorH + 0.34) / 2, halfD + WALL_T + 0.62));
     exteriorGroup.add(createBox(0.14, doorH + 0.34, 0.14, options.trimMat, doorCx + doorW / 2 + 0.26, (doorH + 0.34) / 2, halfD + WALL_T + 0.62));
   }
 
   // Front outdoor street-facing garden fence & gate framing the yard from the street
-  const fenceH = style === 'japanese' ? 1.15 : 1.05;
+  const fenceH = style === 'japan' || style === 'korea' ? 1.15 : 1.05;
   const gateX = OUTDOOR_CX - 0.35;
   const gateW = 1.25;
   const fZ = halfD + 0.08;

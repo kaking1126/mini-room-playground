@@ -37,7 +37,7 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
   const baseMat = createWoodPBR(palette.base, 3, 2, 1, 0.65);
 
   const shell = createIndoorOutdoorShell({
-    style: 'chinese',
+    style: 'china',
     indoorFloorMat: floorMat,
     outdoorFloorMat: courtyardStone,
     wallBackMat,
@@ -597,9 +597,9 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
     attachModel('potted_plant_04', { targetHeight: 0.92, pos: [3.35, 0.02, -1.65], parent: g });
 
     // Back wall: Shanshui Ink-Wash & Plum Blossom framed paintings
-    const shanshui = createFramedPainting(1.52, 1.0, woodMat, createCulturalPaintingTexture('chinese', 0));
+    const shanshui = createFramedPainting(1.52, 1.0, woodMat, createCulturalPaintingTexture('china', 0));
     shanshui.position.set(0.85, 1.72, -2.84);
-    const plum = createFramedPainting(1.12, 0.78, woodMat, createCulturalPaintingTexture('chinese', 1));
+    const plum = createFramedPainting(1.12, 0.78, woodMat, createCulturalPaintingTexture('china', 1));
     plum.rotation.y = Math.PI / 2;
     plum.position.set(-2.74, 1.68, -0.55);
     g.add(shanshui, plum);

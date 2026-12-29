@@ -15,11 +15,15 @@ import type {
   WeatherType,
 } from '../types';
 import { loadHDRI, preloadAllAssets } from './assets';
-import { disposeObject, HOUSE_X } from './helpers';
+import { disposeObject, HOUSE_PLACEMENTS, localToWorld } from './helpers';
 import { buildAmericanRoom } from './rooms/american';
 import { buildChineseRoom } from './rooms/chinese';
-import { buildEuropeanRoom } from './rooms/european';
+import { buildEnglandRoom } from './rooms/england';
+import { buildFranceRoom } from './rooms/european';
+import { buildGermanyRoom } from './rooms/germany';
 import { buildJapaneseRoom } from './rooms/japanese';
+import { buildKoreaRoom } from './rooms/korea';
+import { buildTaiwanRoom } from './rooms/taiwan';
 import { createStreetEnvironment, type StreetEnvironmentHandle } from './street';
 
 export interface HoverInfo {
@@ -36,7 +40,7 @@ export interface RoomEngineCallbacks {
   onViewModeChange?: (mode: ViewMode) => void;
   onStyleChange?: (style: HousingStyle) => void;
   onLoadProgress?: (percent: number, label: string) => void;
-  onReady?: () => void;
+  onReady?: (totalItems: number) => void;
   onCarBeep?: () => void;
   onLampFlash?: () => void;
   onPerfStats?: (stats: PerfStats) => void;
@@ -81,43 +85,41 @@ function getZoneCameraGoal(
   style: HousingStyle,
   zone: InteriorZone
 ): { pos: THREE.Vector3; target: THREE.Vector3 } {
-  const hx = HOUSE_X[style];
   switch (zone) {
     case 'floor1':
       return {
-        pos: new THREE.Vector3(hx + 1.2, 2.6, 9.6),
-        target: new THREE.Vector3(hx - 1.8, 1.4, -0.4),
+        pos: localToWorld(style, [1.2, 2.6, 9.6]),
+        target: localToWorld(style, [-1.8, 1.4, -0.4]),
       };
     case 'floor2':
       return {
-        pos: new THREE.Vector3(hx + 1.4, 6.2, 9.2),
-        target: new THREE.Vector3(hx - 1.8, 4.9, -0.4),
+        pos: localToWorld(style, [1.4, 6.2, 9.2]),
+        target: localToWorld(style, [-1.8, 4.9, -0.4]),
       };
     case 'garden':
       return {
-        pos: new THREE.Vector3(hx + 5.6, 4.4, 10.6),
-        target: new THREE.Vector3(hx + 2.8, 1.3, 0.0),
+        pos: localToWorld(style, [5.6, 4.4, 10.6]),
+        target: localToWorld(style, [2.8, 1.3, 0.0]),
       };
     case 'overview':
     default:
       return {
-        pos: new THREE.Vector3(hx + 6.8, 7.6, 15.6),
-        target: new THREE.Vector3(hx, 2.5, 0.0),
+        pos: localToWorld(style, [3.2, 4.9, 10.2]),
+        target: localToWorld(style, [0, 2.6, -0.3]),
       };
   }
 }
 
 function getCameraGoal(style: HousingStyle, mode: ViewMode): { pos: THREE.Vector3; target: THREE.Vector3 } {
-  const hx = HOUSE_X[style];
   if (mode === 'street') {
     return {
-      pos: new THREE.Vector3(hx + 1.8, 5.2, 20.5),
-      target: new THREE.Vector3(hx, 2.8, 0.2),
+      pos: localToWorld(style, [4.8, 6.8, 12.6]),
+      target: localToWorld(style, [0, 2.6, 0.2]),
     };
   }
   return {
-    pos: new THREE.Vector3(hx + 6.8, 7.6, 15.6),
-    target: new THREE.Vector3(hx, 2.5, 0.0),
+    pos: localToWorld(style, [3.2, 4.9, 10.2]),
+    target: localToWorld(style, [0, 2.6, -0.3]),
   };
 }
 
@@ -139,7 +141,7 @@ export class RoomEngine {
 
   private houses = new Map<HousingStyle, RoomBuildResult>();
   private street: StreetEnvironmentHandle | null = null;
-  private currentStyle: HousingStyle = 'japanese';
+  private currentStyle: HousingStyle = 'japan';
   private readonly timeOfDay: TimeOfDay = 'night';
   private weather: WeatherType = 'clear';
   private viewMode: ViewMode = 'street';
@@ -299,10 +301,12 @@ export class RoomEngine {
     this.street = createStreetEnvironment();
     this.scene.add(this.street.group);
 
-    // Build all 4 two-story houses synchronously (assets already cached!)
+    // Build all 8 two-story houses on both sides of the avenue (assets already cached!)
     for (const s of STYLE_LIST) {
       const built = this.buildRoomByStyle(s.id, s.palettes[0]);
-      built.root.position.x = HOUSE_X[s.id];
+      const placement = HOUSE_PLACEMENTS[s.id];
+      built.root.position.set(placement.x, 0, placement.z);
+      built.root.rotation.y = placement.rotY;
       built.setWindowBackdrop(this.timeOfDay, this.weather);
       built.setViewMode?.('street');
       this.scene.add(built.root);
@@ -348,15 +352,28 @@ export class RoomEngine {
     this.callbacks.onItemStateChange({ ...this.itemActive }, { ...this.itemCycle });
 
     this.clock.start();
-    this.callbacks.onReady?.();
+    this.callbacks.onReady?.(this.getTotalItemCount());
     this.animate();
   }
 
+  public getTotalItemCount(): number {
+    let total = 0;
+    this.houses.forEach((house) => {
+      total += house.items.length;
+    });
+    return total;
+  }
+
   private updateKeyLightForHouse(style: HousingStyle): void {
-    const hx = HOUSE_X[style];
+    const placement = HOUSE_PLACEMENTS[style];
     const p = TIME_PRESETS[this.timeOfDay];
-    this.keyLight.position.set(hx + p.keyPos[0], p.keyPos[1] + 4.0, p.keyPos[2] + 3.0);
-    this.keyLight.target.position.set(hx, 2.0, 0);
+    const frontZOffset = placement.side === 'south' ? -(p.keyPos[2] + 3.0) : p.keyPos[2] + 3.0;
+    this.keyLight.position.set(
+      placement.x + p.keyPos[0],
+      p.keyPos[1] + 4.0,
+      placement.z + frontZOffset
+    );
+    this.keyLight.target.position.set(placement.x, 2.0, placement.z);
     this.keyLight.target.updateMatrixWorld();
   }
 
@@ -365,10 +382,10 @@ export class RoomEngine {
   }
 
   private applyStreetConstraints(): void {
-    this.controls.minPolarAngle = 0.25;
+    this.controls.minPolarAngle = 0.2;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
-    this.controls.minAzimuthAngle = -1.05;
-    this.controls.maxAzimuthAngle = 1.05;
+    this.controls.minAzimuthAngle = -Infinity;
+    this.controls.maxAzimuthAngle = Infinity;
     this.controls.minDistance = 8.0;
     this.controls.maxDistance = 36.0;
   }
@@ -376,8 +393,8 @@ export class RoomEngine {
   private applyOverviewConstraints(): void {
     this.controls.minPolarAngle = 0.2;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
-    this.controls.minAzimuthAngle = -0.75;
-    this.controls.maxAzimuthAngle = 0.95;
+    this.controls.minAzimuthAngle = -Infinity;
+    this.controls.maxAzimuthAngle = Infinity;
     this.controls.minDistance = 5.5;
     this.controls.maxDistance = 26.0;
   }
@@ -393,13 +410,21 @@ export class RoomEngine {
 
   private buildRoomByStyle(style: HousingStyle, palette: PalettePreset): RoomBuildResult {
     switch (style) {
-      case 'chinese':
+      case 'china':
         return buildChineseRoom(palette);
-      case 'european':
-        return buildEuropeanRoom(palette);
-      case 'american':
+      case 'korea':
+        return buildKoreaRoom(palette);
+      case 'taiwan':
+        return buildTaiwanRoom(palette);
+      case 'france':
+        return buildFranceRoom(palette);
+      case 'england':
+        return buildEnglandRoom(palette);
+      case 'germany':
+        return buildGermanyRoom(palette);
+      case 'america':
         return buildAmericanRoom(palette);
-      case 'japanese':
+      case 'japan':
       default:
         return buildJapaneseRoom(palette);
     }
@@ -547,11 +572,11 @@ export class RoomEngine {
         const worldPos = new THREE.Vector3();
         obj.getWorldPosition(worldPos);
 
-        // Match nearest lampGroup index by X coordinate
+        // Match nearest lampGroup index by 2D Euclidean distance (both sidewalks share X positions)
         let lampIndex = -1;
         let bestDist = Infinity;
         this.street!.lampGroups.forEach((lg, idx) => {
-          const d = Math.abs(lg.position.x - worldPos.x);
+          const d = Math.hypot(lg.position.x - worldPos.x, lg.position.z - worldPos.z);
           if (d < bestDist && d < 2.0) {
             bestDist = d;
             lampIndex = idx;
@@ -616,13 +641,18 @@ export class RoomEngine {
     assign(1, rankedHouse[1]?.a);
     assign(2, rankedHouse[2]?.a);
 
-    // Slot 3: hovered/nearest streetlamp in street mode, or 4th active house light inside
+    // Slot 3: hovered/nearest streetlamp in street mode (2D distance), or 4th active house light inside
     if (!insideMode && this.lampAnchors.length > 0) {
+      const placement = HOUSE_PLACEMENTS[this.currentStyle];
       let chosen: LightAnchor | undefined;
-      let bestIntensity = 0;
+      let bestScore = -Infinity;
       for (const la of this.lampAnchors) {
-        if (la.source.intensity > bestIntensity) {
-          bestIntensity = la.source.intensity;
+        if (la.source.intensity <= 0.005) continue;
+        const dist = Math.hypot(la.worldPos.x - placement.x, la.worldPos.z - placement.z);
+        const flashBoost = la.source.intensity > la.baseIntensity * 1.15 ? 100 : 0;
+        const score = flashBoost + la.source.intensity * 2.0 - dist * 0.25;
+        if (score > bestScore) {
+          bestScore = score;
           chosen = la;
         }
       }
@@ -660,6 +690,7 @@ export class RoomEngine {
     };
 
     this.houses.forEach((house, style) => {
+      house.root.updateMatrixWorld(true);
       const itemProxies: ItemHitProxy[] = [];
       for (const item of house.items) {
         const box = new THREE.Box3();
@@ -764,22 +795,11 @@ export class RoomEngine {
     this.hoveredId = null;
     this.callbacks.onHoverChange(null);
 
-    const hx = HOUSE_X[this.currentStyle];
+    const worldPos = localToWorld(this.currentStyle, handle.meta.cameraPos);
+    const worldTarget = localToWorld(this.currentStyle, handle.meta.cameraTarget);
     this.focusedId = itemId;
     this.syncVisibilityAndLights();
-    this.startCameraTransition(
-      new THREE.Vector3(
-        handle.meta.cameraPos[0] + hx,
-        handle.meta.cameraPos[1],
-        handle.meta.cameraPos[2]
-      ),
-      new THREE.Vector3(
-        handle.meta.cameraTarget[0] + hx,
-        handle.meta.cameraTarget[1],
-        handle.meta.cameraTarget[2]
-      ),
-      0.58
-    );
+    this.startCameraTransition(worldPos, worldTarget, 0.58);
     this.applyFocusConstraints();
     this.callbacks.onFocusChange(handle.meta);
   }
@@ -1048,7 +1068,13 @@ export class RoomEngine {
     const elapsed = this.clock.getElapsedTime();
     const insideMode = this.viewMode === 'inside' || this.focusedId !== null;
 
-    this.street?.update(elapsed, this.timeOfDay, this.weather, HOUSE_X[this.currentStyle], insideMode);
+    this.street?.update(
+      elapsed,
+      this.timeOfDay,
+      this.weather,
+      HOUSE_PLACEMENTS[this.currentStyle].x,
+      insideMode
+    );
 
     // Animate only the active house items for silky 60 FPS
     const activeHouse = this.houses.get(this.currentStyle);

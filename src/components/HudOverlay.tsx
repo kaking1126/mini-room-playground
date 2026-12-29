@@ -134,6 +134,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   }, [focusedItem?.id]);
 
   const discoveredCount = discoveredIds.size;
+  const northStyles = STYLE_LIST.filter((s) => s.side === 'north');
+  const southStyles = STYLE_LIST.filter((s) => s.side === 'south');
 
   return (
     <>
@@ -286,7 +288,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           {!focusedItem && (
             <div className="glass-panel hint-pill">
               {viewMode === 'street'
-                ? '1–4 Houses · Tab Inspect · Honk cars & flash lamps'
+                ? '1–8 Houses · Tab Inspect · Honk cars & flash lamps'
                 : 'Tab Street · Click any item · ←/→ Tour when zoomed'}
             </div>
           )}
@@ -404,23 +406,57 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 </div>
               )}
 
-              <div className="glass-panel style-switcher" role="tablist">
-                {STYLE_LIST.map((s, idx) => (
-                  <button
-                    key={s.id}
-                    role="tab"
-                    aria-selected={style === s.id}
-                    className={`style-btn ${style === s.id ? 'active' : ''}`}
-                    onClick={() => onSelectStyle(s.id)}
-                    title={`${s.label} (${idx + 1})`}
-                  >
-                    <span
-                      className="style-btn-dot"
-                      style={{ backgroundColor: s.badgeColor }}
-                    />
-                    <span>{s.label}</span>
-                  </button>
-                ))}
+              <div className="glass-panel style-dock" role="tablist" aria-label="Street houses">
+                <div className="style-row">
+                  <span className="side-badge" title="North Side (Hotkeys 1–4)">
+                    N
+                  </span>
+                  {northStyles.map((s) => {
+                    const hotkey = STYLE_LIST.findIndex((item) => item.id === s.id) + 1;
+                    return (
+                      <button
+                        key={s.id}
+                        role="tab"
+                        aria-selected={style === s.id}
+                        className={`style-btn ${style === s.id ? 'active' : ''}`}
+                        onClick={() => onSelectStyle(s.id)}
+                        title={`${s.label} — North Side (${hotkey})`}
+                      >
+                        <span
+                          className="style-btn-dot"
+                          style={{ backgroundColor: s.badgeColor }}
+                        />
+                        <span>{s.label}</span>
+                        <span className="style-hotkey">{hotkey}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="style-row">
+                  <span className="side-badge south" title="South Side (Hotkeys 5–8)">
+                    S
+                  </span>
+                  {southStyles.map((s) => {
+                    const hotkey = STYLE_LIST.findIndex((item) => item.id === s.id) + 1;
+                    return (
+                      <button
+                        key={s.id}
+                        role="tab"
+                        aria-selected={style === s.id}
+                        className={`style-btn ${style === s.id ? 'active' : ''}`}
+                        onClick={() => onSelectStyle(s.id)}
+                        title={`${s.label} — South Side (${hotkey})`}
+                      >
+                        <span
+                          className="style-btn-dot"
+                          style={{ backgroundColor: s.badgeColor }}
+                        />
+                        <span>{s.label}</span>
+                        <span className="style-hotkey">{hotkey}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}

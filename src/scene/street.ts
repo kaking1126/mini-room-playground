@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { TimeOfDay, WeatherType } from '../types';
+import type { HousingStyle, TimeOfDay, WeatherType } from '../types';
 import { attachModel, createPolyHavenPBR } from './assets';
-import { createBox, DIORAMA_D, HOUSE_X, INDOOR_CX, OUTDOOR_CX } from './helpers';
+import { createBox, DIORAMA_D, HOUSE_PLACEMENTS, INDOOR_CX, localToWorld, OUTDOOR_CX } from './helpers';
 import { createSkyGradientMaterial } from './shaders';
 
 export interface StreetEnvironmentHandle {
@@ -294,10 +294,11 @@ function createCarMesh(
 }
 
 /**
- * Continuous 4-house residential street block holding all 4 two-story houses side-by-side:
- *   Japanese (-21) | Chinese (-7) | European (+7) | American (+21)
+ * Symmetric 8-house two-sided avenue holding 4 houses on the North side and 4 facing them on the South:
+ *   North (z=0, rotY=0):       Japan (-21) | China (-7) | Korea (+7) | Taiwan (+21)
+ *   South (z=17.9, rotY=PI):   France (-21) | England (-7) | Germany (+7) | America (+21)
  * Includes starry night sky dome, soft crescent moon, full-street Rain/Snow/Fireflies,
- * culled streetlamp PointLights, and random passing cars.
+ * dual-side streetlamps, and random passing cars.
  */
 export function createStreetEnvironment(): StreetEnvironmentHandle {
   const group = new THREE.Group();
@@ -347,19 +348,19 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   moon.position.set(-3.0, 26.0, -68.0);
   group.add(moon);
 
-  // Wide earth/grass lot spanning far to avoid dark horizon cutoffs
+  // Wide earth/grass lot spanning far to avoid dark horizon cutoffs (covers z in [-20, +38] and beyond)
   const grassMat = new THREE.MeshStandardMaterial({
     color: '#1d261a',
     roughness: 0.96,
     metalness: 0.0,
   });
-  const groundLot = new THREE.Mesh(new THREE.PlaneGeometry(200, 140), grassMat);
+  const groundLot = new THREE.Mesh(new THREE.PlaneGeometry(220, 180), grassMat);
   groundLot.rotation.x = -Math.PI / 2;
-  groundLot.position.set(0, -0.46, 1.5);
+  groundLot.position.set(0, -0.46, 9.0);
   groundLot.receiveShadow = true;
   group.add(groundLot);
 
-  // Paved asphalt road
+  // Paved asphalt road centered at z=8.95, width=6.4 (z in [5.75, 12.15])
   const asphaltMat = createPolyHavenPBR('asphalt', {
     repeatX: 14,
     repeatY: 1.6,
@@ -367,62 +368,73 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
     roughness: 0.92,
   });
   const road = new THREE.Mesh(new THREE.BoxGeometry(STREET_W + 16, 0.14, 6.4), asphaltMat);
-  road.position.set(0, -0.42, 7.4);
+  road.position.set(0, -0.42, 8.95);
   road.receiveShadow = true;
   group.add(road);
 
-  // Dashed yellow-cream center lane markings
+  // Dashed yellow-cream center lane markings at z=8.95
   const stripeMat = new THREE.MeshStandardMaterial({
     color: '#e6d8a8',
     roughness: 0.85,
   });
   for (let x = -STREET_W / 2 - 4; x <= STREET_W / 2 + 4; x += 2.8) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.02, 0.16), stripeMat);
-    dash.position.set(x, -0.34, 7.4);
+    dash.position.set(x, -0.34, 8.95);
     dash.receiveShadow = true;
     group.add(dash);
   }
 
-  // Raised concrete curbs on both sides of the street
+  // Raised concrete curbs on both sides of the street (North z=5.65, South z=12.25)
   const curbMat = new THREE.MeshStandardMaterial({ color: '#9c988f', roughness: 0.9 });
-  const curb = createBox(STREET_W + 16, 0.24, 0.28, curbMat, 0, -0.34, 4.12);
-  curb.castShadow = false;
-  const farCurb = createBox(STREET_W + 16, 0.22, 0.28, curbMat, 0, -0.35, 10.68);
-  farCurb.castShadow = false;
-  group.add(curb, farCurb);
+  const northCurb = createBox(STREET_W + 16, 0.24, 0.28, curbMat, 0, -0.34, 5.65);
+  northCurb.castShadow = false;
+  const southCurb = createBox(STREET_W + 16, 0.24, 0.28, curbMat, 0, -0.34, 12.25);
+  southCurb.castShadow = false;
+  group.add(northCurb, southCurb);
 
-  // Textured cobblestone sidewalk
+  // Textured cobblestone sidewalks on BOTH sides (North z=4.55 [3.55..5.55], South z=13.35 [12.35..14.35])
   const sidewalkMat = createPolyHavenPBR('sidewalk', {
     repeatX: 22,
     repeatY: 1.0,
     normalScale: 1.1,
     roughness: 0.88,
   });
-  const sidewalk = createBox(STREET_W + 16, 0.18, 2.0, sidewalkMat, 0, -0.35, 5.05);
-  sidewalk.castShadow = false;
-  group.add(sidewalk);
+  const northSidewalk = createBox(STREET_W + 16, 0.18, 2.0, sidewalkMat, 0, -0.35, 4.55);
+  northSidewalk.castShadow = false;
+  const southSidewalk = createBox(STREET_W + 16, 0.18, 2.0, sidewalkMat, 0, -0.35, 13.35);
+  southSidewalk.castShadow = false;
+  group.add(northSidewalk, southSidewalk);
 
-  // Front stone walkways connecting sidewalk to EVERY house's front door & garden gate
-  Object.values(HOUSE_X).forEach((hx) => {
-    const walkToDoor = createBox(1.85, 0.12, 1.85, sidewalkMat, hx + INDOOR_CX - 0.85, -0.3, DIORAMA_D / 2 + 0.85);
+  // Front stone walkways connecting sidewalks to ALL 8 houses' front doors & garden gates
+  (Object.keys(HOUSE_PLACEMENTS) as HousingStyle[]).forEach((style) => {
+    const doorW = localToWorld(style, [INDOOR_CX - 0.85, -0.3, DIORAMA_D / 2 + 0.55]);
+    const walkToDoor = createBox(1.85, 0.12, 1.35, sidewalkMat, doorW.x, doorW.y, doorW.z);
     walkToDoor.castShadow = false;
-    const walkToGarden = createBox(1.35, 0.12, 1.85, sidewalkMat, hx + OUTDOOR_CX - 0.35, -0.3, DIORAMA_D / 2 + 0.85);
+    const gateW = localToWorld(style, [OUTDOOR_CX - 0.35, -0.3, DIORAMA_D / 2 + 0.55]);
+    const walkToGarden = createBox(1.35, 0.12, 1.35, sidewalkMat, gateW.x, gateW.y, gateW.z);
     walkToGarden.castShadow = false;
     group.add(walkToDoor, walkToGarden);
   });
 
-  // 5 streetlamps wrapped in raycastable lampGroups (control via intensity=0, never visible=false!)
+  // 10 streetlamps (5 North at z=5.18, 5 South at z=12.72) wrapped in raycastable lampGroups
   const lampGroups: THREE.Group[] = [];
   const lampLights: THREE.PointLight[] = [];
   const lampBulbs: THREE.MeshStandardMaterial[] = [];
+  const lampCoords: Array<{ x: number; z: number; side: 'north' | 'south' }> = [];
   let hoveredLampIndex: number | null = null;
+
   LAMP_POSITIONS.forEach((lx) => {
+    lampCoords.push({ x: lx, z: 5.18, side: 'north' });
+    lampCoords.push({ x: lx, z: 12.72, side: 'south' });
+  });
+
+  lampCoords.forEach(({ x: lx, z: lz, side }) => {
     const lg = new THREE.Group();
-    lg.position.set(lx, -0.26, 4.45);
+    lg.position.set(lx, -0.26, lz);
     attachModel('street_lamp_01', {
       targetHeight: 4.15,
       pos: [0, 0, 0],
-      rotY: 0,
+      rotY: side === 'north' ? 0 : Math.PI,
       parent: lg,
     });
     const bulbMat = new THREE.MeshStandardMaterial({
@@ -448,22 +460,28 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
     lampGroups.push(lg);
 
     const light = new THREE.PointLight('#ffbd63', 0, 16, 1.4);
-    light.position.set(lx, 3.4, 4.55);
+    light.position.set(lx, 3.4, lz + (side === 'north' ? 0.1 : -0.1));
     lampLights.push(light);
     group.add(light);
   });
 
-  // Sidewalk benches between houses
+  // Sidewalk benches on both sides between houses
   [-14.5, 14.5].forEach((bx) => {
     attachModel('painted_wooden_bench', {
       targetSpan: 1.85,
-      pos: [bx, -0.26, 5.15],
+      pos: [bx, -0.26, 4.12],
+      rotY: 0,
+      parent: group,
+    });
+    attachModel('painted_wooden_bench', {
+      targetSpan: 1.85,
+      pos: [bx, -0.26, 13.78],
       rotY: Math.PI,
       parent: group,
     });
   });
 
-  // === Random Passing Cars (4-car pool across 2 lanes) ===
+  // === Random Passing Cars (4-car pool across 2 lanes: Westbound z=7.55, Eastbound z=10.35) ===
   const beamTex = createHeadlightBeamTexture();
   const carColors = ['#2c3e55', '#6e2629', '#8d949c', '#2d4a3a'];
   const carVariants: CarVariant[] = ['sedan', 'spoiler', 'rack', 'touring'];
@@ -474,7 +492,7 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
     mesh.position.set(
       dir === 1 ? -44 : 44,
       -0.35,
-      lane === 0 ? 8.6 : 6.2
+      lane === 0 ? 10.35 : 7.55
     );
     mesh.rotation.y = dir === 1 ? 0 : Math.PI;
     mesh.visible = false;
@@ -493,14 +511,14 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   });
   const carGroups = cars.map((c) => c.group);
 
-  // === Optimized Full-Street Weather System ===
-  const rainCount = 550;
+  // === Optimized Full-Street Weather System (z in [-6, +24]) ===
+  const rainCount = 650;
   const rainPos = new Float32Array(rainCount * 6);
   const rainSeeds = new Float32Array(rainCount * 3);
   for (let i = 0; i < rainCount; i++) {
     rainSeeds[i * 3] = (Math.random() - 0.5) * STREET_W;
     rainSeeds[i * 3 + 1] = Math.random() * 11.5;
-    rainSeeds[i * 3 + 2] = -6 + Math.random() * 22;
+    rainSeeds[i * 3 + 2] = -6 + Math.random() * 30;
   }
   const rainGeo = new THREE.BufferGeometry();
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
@@ -513,13 +531,13 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   rainLines.visible = false;
   group.add(rainLines);
 
-  const snowCount = 520;
+  const snowCount = 620;
   const snowPos = new Float32Array(snowCount * 3);
   const snowSeeds = new Float32Array(snowCount * 3);
   for (let i = 0; i < snowCount; i++) {
     snowSeeds[i * 3] = (Math.random() - 0.5) * STREET_W;
     snowSeeds[i * 3 + 1] = Math.random() * 11.5;
-    snowSeeds[i * 3 + 2] = -6 + Math.random() * 22;
+    snowSeeds[i * 3 + 2] = -6 + Math.random() * 30;
   }
   const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
@@ -534,13 +552,13 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   group.add(snowPoints);
 
   // Subtle warm night fireflies when clear
-  const fireflyCount = 72;
+  const fireflyCount = 84;
   const fireflyPos = new Float32Array(fireflyCount * 3);
   const fireflySeeds = new Float32Array(fireflyCount * 3);
   for (let i = 0; i < fireflyCount; i++) {
     fireflySeeds[i * 3] = (Math.random() - 0.5) * STREET_W;
     fireflySeeds[i * 3 + 1] = 0.5 + Math.random() * 4.5;
-    fireflySeeds[i * 3 + 2] = -4 + Math.random() * 14;
+    fireflySeeds[i * 3 + 2] = -6 + Math.random() * 30;
   }
   const fireflyGeo = new THREE.BufferGeometry();
   fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPos, 3));
@@ -578,13 +596,19 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
       moon.position.x = activeHouseX * 0.65 - 3;
 
       // Keep ALL lamp PointLights permanently visible=true (zero shader recompile!)
-      let nearestIdx = 0;
-      let nearestDist = Infinity;
-      LAMP_POSITIONS.forEach((lx, i) => {
+      // Light the nearest lamp on both the North and South sidewalks to illuminate both rows
+      let nearestNorthIdx = 0;
+      let nearestNorthDist = Infinity;
+      let nearestSouthIdx = 1;
+      let nearestSouthDist = Infinity;
+      lampCoords.forEach(({ x: lx, side }, i) => {
         const d = Math.abs(lx - activeHouseX);
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearestIdx = i;
+        if (side === 'north' && d < nearestNorthDist) {
+          nearestNorthDist = d;
+          nearestNorthIdx = i;
+        } else if (side === 'south' && d < nearestSouthDist) {
+          nearestSouthDist = d;
+          nearestSouthIdx = i;
         }
       });
 
@@ -595,7 +619,7 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
           const strobe = Math.sin(elapsed * 28) > 0 ? 1 : 0.08;
           l.intensity = 10.5 * strobe;
         } else {
-          l.intensity = !isInside && i === nearestIdx ? 6.5 * flicker : 0;
+          l.intensity = !isInside && (i === nearestNorthIdx || i === nearestSouthIdx) ? 6.2 * flicker : 0;
         }
       });
       lampBulbs.forEach((b, i) => {

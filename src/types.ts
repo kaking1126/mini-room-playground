@@ -1,6 +1,14 @@
 import type * as THREE from 'three';
 
-export type HousingStyle = 'japanese' | 'chinese' | 'european' | 'american';
+export type HousingStyle =
+  | 'japan'
+  | 'china'
+  | 'korea'
+  | 'taiwan'
+  | 'france'
+  | 'england'
+  | 'germany'
+  | 'america';
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'rain' | 'snow';
 export type AudioMode = 'off' | 'fireplace' | 'music';
@@ -32,6 +40,7 @@ export interface StyleMeta {
   label: string;
   subtitle: string;
   badgeColor: string;
+  side: 'north' | 'south';
   palettes: [PalettePreset, PalettePreset, PalettePreset];
 }
 

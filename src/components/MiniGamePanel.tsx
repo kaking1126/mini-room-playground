@@ -3,15 +3,37 @@ import { Coffee, Flame, Music, RotateCcw } from 'lucide-react';
 
 export type MiniGameKind = 'hearth' | 'pour' | 'melody';
 
-const HEARTH_IDS = new Set(['jp-irori', 'cn-brazier', 'eu-fireplace', 'us-fireplace']);
-const POUR_IDS = new Set(['jp-kotatsu', 'cn-tea', 'eu-chair', 'us-coffee']);
+const HEARTH_IDS = new Set([
+  'jp-irori',
+  'cn-brazier',
+  'kr-ondol',
+  'tw-stove',
+  'eu-fireplace',
+  'uk-fireplace',
+  'de-hearth',
+  'us-fireplace',
+]);
+const POUR_IDS = new Set([
+  'jp-kotatsu',
+  'cn-tea',
+  'kr-soban',
+  'tw-tea',
+  'eu-chair',
+  'uk-tea',
+  'de-table',
+  'us-coffee',
+]);
 const MELODY_IDS = new Set([
-  'eu-gramophone',
-  'us-turntable',
-  'us-tv',
   'jp-scroll',
   'cn-screen',
+  'kr-gayageum',
+  'tw-lanterns',
+  'eu-gramophone',
   'eu-clock',
+  'uk-clock',
+  'de-clock',
+  'us-turntable',
+  'us-tv',
 ]);
 
 export function getMiniGameForItem(itemId: string): MiniGameKind | null {

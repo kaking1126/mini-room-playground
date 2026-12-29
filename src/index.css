@@ -293,13 +293,44 @@ body,
   position: relative;
 }
 
-.style-switcher {
+.style-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg);
+  max-width: calc(100vw - 24px);
+}
+
+.style-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px;
+  gap: 3px;
+}
+
+.side-badge {
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
-  box-shadow: var(--shadow-lg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fde3b4;
+  background: rgba(224, 159, 94, 0.22);
+  border: 1px solid rgba(224, 159, 94, 0.38);
+  flex-shrink: 0;
+  margin-right: 3px;
+}
+
+.side-badge.south {
+  color: #c8def5;
+  background: rgba(110, 158, 204, 0.22);
+  border-color: rgba(110, 158, 204, 0.38);
 }
 
 .style-btn {
@@ -307,14 +338,17 @@ body,
   background: transparent;
   color: var(--glass-muted);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 9px 18px;
+  padding: 6px 12px;
   border-radius: 999px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  justify-content: center;
   transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -333,6 +367,23 @@ body,
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.style-hotkey {
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(247, 244, 238, 0.65);
+  font-variant-numeric: tabular-nums;
+}
+
+.style-btn.active .style-hotkey {
+  background: rgba(23, 23, 29, 0.12);
+  color: rgba(23, 23, 29, 0.72);
 }
 
 .hint-pill {
@@ -509,9 +560,23 @@ body,
   .hint-pill {
     display: none;
   }
+  .style-dock {
+    padding: 5px 6px;
+    border-radius: 14px;
+  }
   .style-btn {
-    padding: 8px 12px;
-    font-size: 12px;
+    padding: 6px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .style-hotkey {
+    display: none;
+  }
+  .side-badge {
+    width: 19px;
+    height: 19px;
+    font-size: 9px;
+    margin-right: 1px;
   }
   .items-drawer {
     right: 12px;

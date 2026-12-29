@@ -35,7 +35,7 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
   const rockMat = createStonePBR('#72726a', 1, 1);
 
   const shell = createIndoorOutdoorShell({
-    style: 'japanese',
+    style: 'japan',
     indoorFloorMat: floorMat,
     outdoorFloorMat: outdoorStoneMat,
     wallBackMat,
@@ -649,9 +649,9 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     g.add(createRoundedBox(0.56, 0.07, 0.56, 0.025, rugMat, 1.48, 0.04, 1.1));
 
     // Back wall: Ukiyo-e Great Wave & Red Fuji framed prints
-    const waveArt = createFramedPainting(1.55, 1.02, darkWoodMat, createCulturalPaintingTexture('japanese', 0));
+    const waveArt = createFramedPainting(1.55, 1.02, darkWoodMat, createCulturalPaintingTexture('japan', 0));
     waveArt.position.set(-1.15, 1.65, -2.84);
-    const fujiArt = createFramedPainting(1.05, 0.74, darkWoodMat, createCulturalPaintingTexture('japanese', 1));
+    const fujiArt = createFramedPainting(1.05, 0.74, darkWoodMat, createCulturalPaintingTexture('japan', 1));
     fujiArt.position.set(1.1, 1.62, -2.84);
     g.add(waveArt, fujiArt);
 
@@ -660,7 +660,7 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     [-0.4, 0, 0.4].forEach((nz) => {
       g.add(createBox(0.03, 0.95, 0.34, norenMat, -2.74, 2.05, nz - 0.8));
     });
-    const byobu = createFramedPainting(1.35, 0.9, new THREE.MeshStandardMaterial({ color: '#d4a64a', metalness: 0.75, roughness: 0.35 }), createCulturalPaintingTexture('japanese', 1));
+    const byobu = createFramedPainting(1.35, 0.9, new THREE.MeshStandardMaterial({ color: '#d4a64a', metalness: 0.75, roughness: 0.35 }), createCulturalPaintingTexture('japan', 1));
     byobu.rotation.y = Math.PI / 2;
     byobu.position.set(-2.74, 1.62, 0.95);
     g.add(byobu);

@@ -45,7 +45,7 @@ function createHardcoverBookRow(count: number, maxWidth: number, goldMat: THREE.
   return row;
 }
 
-export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
+export function buildFranceRoom(palette: PalettePreset): RoomBuildResult {
   const root = new THREE.Group();
   const items: InteractiveItemHandle[] = [];
 
@@ -65,7 +65,7 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
   const baseMat = createWoodPBR(palette.base, 3, 2, 1, 0.65);
 
   const shell = createIndoorOutdoorShell({
-    style: 'european',
+    style: 'france',
     indoorFloorMat: floorMat,
     outdoorFloorMat: terraceStone,
     wallBackMat,
@@ -179,7 +179,7 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
         id: 'eu-fireplace',
         name: 'Carved Stone Fireplace',
         shortLabel: 'Fireplace',
-        description: 'Classic limestone parlor hearth roaring with multi-layered flames, glowing ember bed, and floating sparks.',
+        description: 'Classic Parisian townhouse hearth roaring with multi-layered flames, glowing ember bed, and floating sparks.',
         icon: '🔥',
         cameraPos: [-2.65, 0.88, -0.42],
         cameraTarget: [-2.65, 0.58, -2.42],
@@ -255,7 +255,7 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
         id: 'eu-fountain',
         name: 'Marble Courtyard Fountain',
         shortLabel: 'Fountain',
-        description: 'Tiered European limestone fountain bubbling with shimmering water arcs under the terrace lights.',
+        description: 'Tiered Parisian limestone fountain bubbling with shimmering water arcs under the bistro lights.',
         icon: '⛲',
         cameraPos: [OUTDOOR_CX, 1.48, 2.55],
         cameraTarget: [OUTDOOR_CX - 0.05, 0.65, -0.15],
@@ -310,7 +310,7 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
         id: 'eu-bistro',
         name: 'Bistro Table & String Lights',
         shortLabel: 'Bistro Lights',
-        description: 'Classic café table and chairs lit by a vintage oil lamp beneath terrace string lights.',
+        description: 'Parisian bistro café table and chairs lit by a vintage oil lamp beneath terrace string lights.',
         icon: '🕯️',
         cameraPos: [OUTDOOR_CX + 0.65, 1.25, 2.95],
         cameraTarget: [OUTDOOR_CX - 0.4, 0.82, 1.65],
@@ -557,11 +557,11 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
     // Plush patterned bedroom rug beneath GothicBed_01
     g.add(createBox(3.15, 0.03, 2.75, rugMat, -1.05, 0.025, -0.82));
 
-    // Back wall: Large gilded Venetian Night Canal oil painting above bed
-    const canalArt = createFramedPainting(1.75, 1.12, goldMat, createCulturalPaintingTexture('european', 0));
+    // Back wall: Large gilded Eiffel Tower Night Seine painting above bed
+    const canalArt = createFramedPainting(1.75, 1.12, goldMat, createCulturalPaintingTexture('france', 0));
     canalArt.position.set(-1.12, 1.82, -2.84);
-    // Left wall: Chiaroscuro floral still-life
-    const floralArt = createFramedPainting(1.18, 0.84, goldMat, createCulturalPaintingTexture('european', 1));
+    // Left wall: Impressionist water lily pond
+    const floralArt = createFramedPainting(1.18, 0.84, goldMat, createCulturalPaintingTexture('france', 1));
     floralArt.rotation.y = Math.PI / 2;
     floralArt.position.set(-2.74, 1.72, -0.55);
     g.add(canalArt, floralArt);
