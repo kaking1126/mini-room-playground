@@ -53,8 +53,9 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
   root.add(createRoundedBox(2.2, 0.14, 1.0, 0.02, woodMat, -3.9, 0.07, -2.38));
 
   // New Poly Haven tokonoma & veranda accents
-  attachModel('wooden_bowl_01', { targetSpan: 0.32, pos: [-4.45, 0.14, -2.35], parent: root });
-  attachModel('ceramic_vase_02', { targetHeight: 0.42, pos: [-3.35, 0.14, -2.35], parent: root });
+  attachModel('wooden_bowl_02', { targetSpan: 0.32, pos: [-4.45, 0.14, -2.35], parent: root });
+  attachModel('ceramic_vase_03', { targetHeight: 0.42, pos: [-3.35, 0.14, -2.35], parent: root });
+  attachModel('brass_vase_02', { targetHeight: 0.28, pos: [-3.82, 0.14, -2.32], parent: root });
   attachModel('Lantern_01', { targetHeight: 0.34, pos: [PARTITION_X + 0.58, 0.13, 2.15], parent: root });
 
   // Bamboo privacy fence along back of outdoor sector
@@ -76,13 +77,13 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     rotY: 0.65,
     parent: root,
   });
-  attachModel('potted_plant_01', {
-    targetHeight: 1.35,
+  attachModel('calathea_orbifolia_01', {
+    targetHeight: 1.15,
     pos: [OUTDOOR_CX + 1.38, -0.04, 1.82],
     rotY: 1.2,
     parent: root,
   });
-  attachModel('shrub_01', {
+  attachModel('shrub_03', {
     targetSpan: 1.05,
     pos: [OUTDOOR_CX + 0.55, -0.04, -2.1],
     rotY: 2.1,
@@ -160,16 +161,26 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     const g = new THREE.Group();
     g.position.set(OUTDOOR_CX + 0.15, 0, 0.25);
 
-    // Photorealistic mossy rock clusters (alternating two Poly Haven rock sets)
-    const rockAngles = [0, 1.05, 2.1, 3.15, 4.2, 5.25];
+    // 3 well-placed mossy rock clusters + sculpted low carved stone rim ring (gap-free, low-poly)
+    const rockAngles = [0.28, 2.38, 4.48];
     rockAngles.forEach((a, i) => {
       attachModel(i % 2 === 0 ? 'rock_moss_set_01' : 'rock_moss_set_02', {
-        targetSpan: i % 2 === 0 ? 1.18 : 0.96,
-        pos: [Math.cos(a) * 1.18, -0.04, Math.sin(a) * 1.02],
+        targetSpan: i === 0 ? 1.22 : 1.08,
+        pos: [Math.cos(a) * 1.26, -0.04, Math.sin(a) * 1.08],
         rotY: a + 0.8,
         parent: g,
       });
     });
+    const stoneRimRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.26, 0.14, 10, 32),
+      rockMat
+    );
+    stoneRimRing.rotation.x = Math.PI / 2;
+    stoneRimRing.scale.set(1.06, 0.9, 0.55);
+    stoneRimRing.position.y = 0.06;
+    stoneRimRing.receiveShadow = true;
+    stoneRimRing.castShadow = true;
+    g.add(stoneRimRing);
     // Real ferns tucked beside the hot spring stones
     attachModel('fern_02', { targetHeight: 0.65, pos: [-1.15, -0.04, -0.95], rotY: 0.5, parent: g });
     attachModel('fern_02', { targetHeight: 0.52, pos: [1.32, -0.04, 0.78], rotY: -1.1, parent: g });
@@ -584,7 +595,7 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     ].forEach(([lx, lz]) => g.add(createBox(0.06, 0.78, 0.06, darkWoodMat, lx, 0.39, lz)));
 
     // Real sculpted potted plant & ceramic vase on wooden shelf
-    attachModel('potted_plant_02', { targetHeight: 0.72, pos: [0, 0.81, -0.35], parent: g });
+    attachModel('potted_plant_04', { targetHeight: 0.72, pos: [0, 0.81, -0.35], parent: g });
     attachModel('ceramic_vase_01', { targetHeight: 0.42, pos: [0.02, 0.81, 0.38], parent: g });
 
     enableShadows(g);
@@ -629,7 +640,7 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     g.add(createRoundedBox(1.05, 0.07, 0.72, 0.02, darkWoodMat, 0.85, 0.38, 1.1));
     attachModel('ceramic_vase_02', { targetHeight: 0.36, pos: [0.85, 0.42, 1.08], parent: g });
     attachModel('wooden_bowl_01', { targetSpan: 0.24, pos: [0.58, 0.42, 1.16], parent: g });
-    attachModel('potted_plant_02', { targetHeight: 0.75, pos: [-2.18, 0.02, 1.45], parent: g });
+    attachModel('calathea_orbifolia_01', { targetHeight: 0.72, pos: [-2.18, 0.02, 1.45], parent: g });
     // Balcony potted plant
     attachModel('potted_plant_04', { targetHeight: 0.95, pos: [3.35, 0.02, -1.65], parent: g });
 

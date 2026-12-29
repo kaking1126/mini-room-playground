@@ -14,15 +14,21 @@ const hdriCache = new Map<string, Promise<THREE.Texture>>();
 const BASE = './assets';
 
 /** All CC0 Poly Haven model IDs used across the 4 two-story houses and neighborhood street */
-export const PRELOAD_MODEL_IDS: string[] = [
+export const PRELOAD_MODEL_IDS: readonly string[] = [
+  'alarm_clock_01',
   'antique_ceramic_vase_01',
   'ArmChair_01',
-  'book_encyclopedia_set_01',
+  'boombox',
   'brass_candleholders',
   'brass_pot_01',
   'brass_vase_01',
+  'brass_vase_02',
+  'calathea_orbifolia_01',
+  'cassette_player',
   'ceramic_vase_01',
   'ceramic_vase_02',
+  'ceramic_vase_03',
+  'ceramic_vase_04',
   'chinese_armchair',
   'chinese_cabinet',
   'chinese_console_table',
@@ -42,13 +48,11 @@ export const PRELOAD_MODEL_IDS: string[] = [
   'outdoor_table_chair_set_01',
   'painted_wooden_bench',
   'planter_box_01',
-  'potted_plant_01',
-  'potted_plant_02',
   'potted_plant_04',
+  'Rockingchair_01',
   'rock_moss_set_01',
   'rock_moss_set_02',
-  'Rockingchair_01',
-  'shrub_01',
+  'shrub_03',
   'side_table_01',
   'sofa_03',
   'stone_fire_pit',
@@ -56,13 +60,15 @@ export const PRELOAD_MODEL_IDS: string[] = [
   'tea_set_01',
   'vintage_grandfather_clock_01',
   'vintage_oil_lamp',
-  'vintage_radio_transceiver',
+  'wall_clock',
   'wine_barrel_01',
   'wooden_bookshelf_worn',
   'wooden_bowl_01',
+  'wooden_bowl_02',
   'wooden_bucket_01',
   'wooden_lantern_01',
-];
+  'wooden_stool_01',
+] as const;
 
 /** Load and cache a Poly Haven GLTF model prototype */
 function loadModelPrototype(id: string): Promise<THREE.Group> {
@@ -216,7 +222,43 @@ export function loadHDRI(
   return hdriCache.get(key)!;
 }
 
-/** Create a photorealistic PBR material from a downloaded Poly Haven texture folder */
+const rawTextureCache = new Map<string, THREE.Texture>();
+const repeatTextureCache = new Map<string, THREE.Texture>();
+
+function getCachedTexture(
+  id: string,
+  channel: 'Diffuse' | 'nor_gl' | 'Rough',
+  rx: number,
+  ry: number,
+  srgb: boolean
+): THREE.Texture {
+  const repeatKey = `${id}:${channel}:${rx}:${ry}`;
+  const existingRepeat = repeatTextureCache.get(repeatKey);
+  if (existingRepeat) return existingRepeat;
+
+  const rawKey = `${id}:${channel}`;
+  let base = rawTextureCache.get(rawKey);
+  if (!base) {
+    base = texLoader.load(`${BASE}/textures/${id}/${channel}.jpg`);
+    base.wrapS = THREE.RepeatWrapping;
+    base.wrapT = THREE.RepeatWrapping;
+    base.anisotropy = 4;
+    if (srgb) base.colorSpace = THREE.SRGBColorSpace;
+    rawTextureCache.set(rawKey, base);
+  }
+
+  const tex = base.repeat.x === rx && base.repeat.y === ry ? base : base.clone();
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.anisotropy = 4;
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  repeatTextureCache.set(repeatKey, tex);
+  return tex;
+}
+
+/** Create a photorealistic PBR material from a downloaded Poly Haven texture folder (texture-cached) */
 export function createPolyHavenPBR(
   id:
     | 'wood_floor_deck'
@@ -238,19 +280,9 @@ export function createPolyHavenPBR(
   const rx = options.repeatX ?? 2;
   const ry = options.repeatY ?? 2;
 
-  const configure = (url: string, srgb: boolean) => {
-    const t = texLoader.load(url);
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(rx, ry);
-    t.anisotropy = 4;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-
-  const map = configure(`${BASE}/textures/${id}/Diffuse.jpg`, true);
-  const normalMap = configure(`${BASE}/textures/${id}/nor_gl.jpg`, false);
-  const roughnessMap = configure(`${BASE}/textures/${id}/Rough.jpg`, false);
+  const map = getCachedTexture(id, 'Diffuse', rx, ry, true);
+  const normalMap = getCachedTexture(id, 'nor_gl', rx, ry, false);
+  const roughnessMap = getCachedTexture(id, 'Rough', rx, ry, false);
 
   return new THREE.MeshStandardMaterial({
     color: options.colorTint ? new THREE.Color(options.colorTint) : new THREE.Color('#ffffff'),

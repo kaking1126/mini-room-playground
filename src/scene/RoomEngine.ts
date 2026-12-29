@@ -6,7 +6,9 @@ import type {
   HousingStyle,
   InteractiveItemHandle,
   InteractiveItemMeta,
+  InteriorZone,
   PalettePreset,
+  PerfStats,
   RoomBuildResult,
   TimeOfDay,
   ViewMode,
@@ -36,6 +38,73 @@ export interface RoomEngineCallbacks {
   onLoadProgress?: (percent: number, label: string) => void;
   onReady?: () => void;
   onCarBeep?: () => void;
+  onLampFlash?: () => void;
+  onPerfStats?: (stats: PerfStats) => void;
+}
+
+const POOL_LIGHT_COUNT = 4;
+const POINTER_THROTTLE_MS = 33;
+const PERF_REPORT_MS = 500;
+
+interface LightAnchor {
+  source: THREE.PointLight;
+  worldPos: THREE.Vector3;
+  baseIntensity: number;
+  parentHouse: HousingStyle | null;
+  ownerItemId: string | null;
+  isLamp: boolean;
+  lampIndex: number;
+}
+
+interface ItemHitProxy {
+  mesh: THREE.Mesh;
+  item: InteractiveItemHandle;
+}
+
+interface HouseHitProxy {
+  mesh: THREE.Mesh;
+  style: HousingStyle;
+}
+
+interface LampHitProxy {
+  mesh: THREE.Mesh;
+  lampIndex: number;
+}
+
+interface CarHitProxy {
+  mesh: THREE.Mesh;
+  carIndex: number;
+  carGroup: THREE.Group;
+}
+
+function getZoneCameraGoal(
+  style: HousingStyle,
+  zone: InteriorZone
+): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  const hx = HOUSE_X[style];
+  switch (zone) {
+    case 'floor1':
+      return {
+        pos: new THREE.Vector3(hx + 1.2, 2.6, 9.6),
+        target: new THREE.Vector3(hx - 1.8, 1.4, -0.4),
+      };
+    case 'floor2':
+      return {
+        pos: new THREE.Vector3(hx + 1.4, 6.2, 9.2),
+        target: new THREE.Vector3(hx - 1.8, 4.9, -0.4),
+      };
+    case 'garden':
+      return {
+        pos: new THREE.Vector3(hx + 5.6, 4.4, 10.6),
+        target: new THREE.Vector3(hx + 2.8, 1.3, 0.0),
+      };
+    case 'overview':
+    default:
+      return {
+        pos: new THREE.Vector3(hx + 6.8, 7.6, 15.6),
+        target: new THREE.Vector3(hx, 2.5, 0.0),
+      };
+  }
 }
 
 function getCameraGoal(style: HousingStyle, mode: ViewMode): { pos: THREE.Vector3; target: THREE.Vector3 } {
@@ -100,6 +169,26 @@ export class RoomEngine {
   private clock = new THREE.Clock();
   private rafId = 0;
   private disposed = false;
+
+  // Fixed 4-light pool: NUM_POINT_LIGHTS is permanently 4 (zero shader recompiles!)
+  private lightPool: THREE.PointLight[] = [];
+  private lightAnchors: LightAnchor[] = [];
+  private houseAnchors = new Map<HousingStyle, LightAnchor[]>();
+  private lampAnchors: LightAnchor[] = [];
+  private originalLightCount = 0;
+
+  // Single 12-triangle invisible Box3 hit proxies for fast CPU raycasting
+  private hitProxyMat = new THREE.MeshBasicMaterial({ visible: false });
+  private hitProxyGroup = new THREE.Group();
+  private itemHitProxies = new Map<HousingStyle, ItemHitProxy[]>();
+  private houseHitProxies: HouseHitProxy[] = [];
+  private lampHitProxies: LampHitProxy[] = [];
+  private carHitProxies: CarHitProxy[] = [];
+
+  private lastPointerMoveMs = 0;
+  private lastHoveredLamp: number | null = null;
+  private perfFrames = 0;
+  private perfLastReportMs = performance.now();
 
   constructor(
     container: HTMLElement,
@@ -176,6 +265,16 @@ export class RoomEngine {
     this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.keyLight.target, this.fillLight);
     this.updateKeyLightForHouse(initialStyle);
 
+    // Initialize fixed pool of 4 shared PointLights (NUM_POINT_LIGHTS = 4 forever)
+    for (let i = 0; i < POOL_LIGHT_COUNT; i++) {
+      const pl = new THREE.PointLight('#ffcf8c', 0, 14, 1.5);
+      pl.visible = true;
+      this.lightPool.push(pl);
+      this.scene.add(pl);
+    }
+    this.hitProxyGroup.name = 'raycast_hit_proxies';
+    this.scene.add(this.hitProxyGroup);
+
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     const el = this.renderer.domElement;
@@ -220,15 +319,11 @@ export class RoomEngine {
     this.applyLighting();
     this.applyHDRI();
 
-    // Store base intensities on all PointLights so we NEVER toggle .visible (zero shader recompile!)
-    this.houses.forEach((house) => {
-      house.root.traverse((obj) => {
-        if (obj instanceof THREE.PointLight) {
-          obj.userData.baseIntensity = obj.intensity;
-          obj.visible = true;
-        }
-      });
-    });
+    // Harvest all child PointLights from houses & street into our fixed 4-light pool
+    this.harvestPointLights();
+
+    // Build single 12-triangle Box3 hit proxies for items, houses, lamps & cars
+    this.buildHitProxies();
 
     // Pre-warm ALL interior GLTF textures & PBR shaders while loading screen is still up
     this.callbacks.onLoadProgress?.(98, 'compiling shaders');
@@ -244,6 +339,7 @@ export class RoomEngine {
 
     this.syncVisibilityAndLights();
     this.refreshShadows();
+    this.updateLightPool();
 
     const activeHouse = this.houses.get(initialStyle);
     if (activeHouse) {
@@ -386,34 +482,241 @@ export class RoomEngine {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  /** Hide non-active houses while zoomed in + zero inactive PointLight intensity (no shader recompile!) */
+  /**
+   * Harvest every PointLight inside houses & street into lightweight anchors,
+   * detach them from the scene graph so Three.js only compiles NUM_POINT_LIGHTS = 4,
+   * and keep references to each detached PointLight so existing room/street update()
+   * loops continue driving intensity/color transparently.
+   */
+  private harvestPointLights(): void {
+    this.scene.updateMatrixWorld(true);
+    this.lightAnchors = [];
+    this.houseAnchors.clear();
+    this.lampAnchors = [];
+    let count = 0;
+
+    const toDetach: Array<{ light: THREE.PointLight; parent: THREE.Object3D }> = [];
+
+    // 1. House PointLights
+    this.houses.forEach((house, style) => {
+      const anchors: LightAnchor[] = [];
+      const itemMap = new Map<THREE.Object3D, string>();
+      for (const item of house.items) {
+        itemMap.set(item.group, item.meta.id);
+      }
+
+      house.root.traverse((obj) => {
+        if (!(obj instanceof THREE.PointLight)) return;
+        const worldPos = new THREE.Vector3();
+        obj.getWorldPosition(worldPos);
+
+        // Determine owning interactive item id (if inside an item group)
+        let ownerItemId: string | null = null;
+        let cur: THREE.Object3D | null = obj.parent;
+        while (cur && cur !== house.root) {
+          const found = itemMap.get(cur);
+          if (found) {
+            ownerItemId = found;
+            break;
+          }
+          cur = cur.parent;
+        }
+
+        const anchor: LightAnchor = {
+          source: obj,
+          worldPos,
+          baseIntensity: obj.intensity,
+          parentHouse: style,
+          ownerItemId,
+          isLamp: false,
+          lampIndex: -1,
+        };
+        anchors.push(anchor);
+        this.lightAnchors.push(anchor);
+        count++;
+        if (obj.parent) toDetach.push({ light: obj, parent: obj.parent });
+      });
+
+      this.houseAnchors.set(style, anchors);
+    });
+
+    // 2. Street PointLights (streetlamps)
+    if (this.street) {
+      this.street.group.traverse((obj) => {
+        if (!(obj instanceof THREE.PointLight)) return;
+        const worldPos = new THREE.Vector3();
+        obj.getWorldPosition(worldPos);
+
+        // Match nearest lampGroup index by X coordinate
+        let lampIndex = -1;
+        let bestDist = Infinity;
+        this.street!.lampGroups.forEach((lg, idx) => {
+          const d = Math.abs(lg.position.x - worldPos.x);
+          if (d < bestDist && d < 2.0) {
+            bestDist = d;
+            lampIndex = idx;
+          }
+        });
+
+        const anchor: LightAnchor = {
+          source: obj,
+          worldPos,
+          baseIntensity: obj.intensity,
+          parentHouse: null,
+          ownerItemId: null,
+          isLamp: lampIndex >= 0,
+          lampIndex,
+        };
+        if (anchor.isLamp) this.lampAnchors.push(anchor);
+        this.lightAnchors.push(anchor);
+        count++;
+        if (obj.parent) toDetach.push({ light: obj, parent: obj.parent });
+      });
+    }
+
+    for (const { light, parent } of toDetach) {
+      parent.remove(light);
+    }
+    this.originalLightCount = count;
+    console.info(
+      `[perf-profiler] Pooled ${this.originalLightCount} scene PointLights into ${POOL_LIGHT_COUNT} shared GPU lights.`
+    );
+  }
+
+  /** Dynamically assign the 4 pooled PointLights each frame without shader recompiles */
+  private updateLightPool(): void {
+    const insideMode = this.viewMode === 'inside' || this.focusedId !== null;
+    const activeAnchors = this.houseAnchors.get(this.currentStyle) ?? [];
+
+    // Rank active house anchors by live effective intensity (boosting focused item)
+    const rankedHouse = activeAnchors
+      .map((a) => {
+        const live = Math.max(0, a.source.intensity);
+        const boost = this.focusedId && a.ownerItemId === this.focusedId ? 1.8 : 1.0;
+        return { a, score: live * boost, live };
+      })
+      .sort((x, y) => y.score - x.score);
+
+    const assign = (slot: number, anchor: LightAnchor | undefined) => {
+      const pl = this.lightPool[slot];
+      if (!pl) return;
+      if (!anchor || anchor.source.intensity <= 0.005) {
+        pl.intensity = 0;
+        return;
+      }
+      pl.position.copy(anchor.worldPos);
+      pl.color.copy(anchor.source.color);
+      pl.intensity = anchor.source.intensity;
+      pl.distance = anchor.source.distance;
+      pl.decay = anchor.source.decay;
+    };
+
+    // Slots 0, 1, 2: active house top 3 anchors
+    assign(0, rankedHouse[0]?.a);
+    assign(1, rankedHouse[1]?.a);
+    assign(2, rankedHouse[2]?.a);
+
+    // Slot 3: hovered/nearest streetlamp in street mode, or 4th active house light inside
+    if (!insideMode && this.lampAnchors.length > 0) {
+      let chosen: LightAnchor | undefined;
+      let bestIntensity = 0;
+      for (const la of this.lampAnchors) {
+        if (la.source.intensity > bestIntensity) {
+          bestIntensity = la.source.intensity;
+          chosen = la;
+        }
+      }
+      assign(3, chosen);
+    } else {
+      assign(3, rankedHouse[3]?.a);
+    }
+  }
+
+  /** Build single 12-triangle invisible Box3 hit proxies so raycasting never hits 200k+ GLTF tris */
+  private buildHitProxies(): void {
+    this.scene.updateMatrixWorld(true);
+    this.hitProxyGroup.clear();
+    this.itemHitProxies.clear();
+    this.houseHitProxies = [];
+    this.lampHitProxies = [];
+    this.carHitProxies = [];
+
+    const makeBoxProxy = (box: THREE.Box3, pad = 0.06): THREE.Mesh | null => {
+      if (box.isEmpty()) return null;
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          Math.max(0.2, size.x + pad * 2),
+          Math.max(0.2, size.y + pad * 2),
+          Math.max(0.2, size.z + pad * 2)
+        ),
+        this.hitProxyMat
+      );
+      mesh.position.copy(center);
+      return mesh;
+    };
+
+    this.houses.forEach((house, style) => {
+      const itemProxies: ItemHitProxy[] = [];
+      for (const item of house.items) {
+        const box = new THREE.Box3();
+        const targets = item.hitObjects.length > 0 ? item.hitObjects : [item.group];
+        for (const obj of targets) {
+          obj.updateWorldMatrix(true, true);
+          box.expandByObject(obj);
+        }
+        const proxy = makeBoxProxy(box, 0.08);
+        if (proxy) {
+          this.hitProxyGroup.add(proxy);
+          itemProxies.push({ mesh: proxy, item });
+        }
+      }
+      this.itemHitProxies.set(style, itemProxies);
+
+      // House-level proxy for street click-to-enter
+      const houseBox = new THREE.Box3().setFromObject(house.root);
+      const houseProxy = makeBoxProxy(houseBox, 0.0);
+      if (houseProxy) {
+        this.hitProxyGroup.add(houseProxy);
+        this.houseHitProxies.push({ mesh: houseProxy, style });
+      }
+    });
+
+    if (this.street) {
+      this.street.lampGroups.forEach((lg, lampIndex) => {
+        const box = new THREE.Box3().setFromObject(lg);
+        const proxy = makeBoxProxy(box, 0.12);
+        if (proxy) {
+          this.hitProxyGroup.add(proxy);
+          this.lampHitProxies.push({ mesh: proxy, lampIndex });
+        }
+      });
+
+      this.street.carGroups.forEach((carGroup, carIndex) => {
+        const box = new THREE.Box3(
+          new THREE.Vector3(-1.85, 0.0, -0.85),
+          new THREE.Vector3(1.85, 1.35, 0.85)
+        );
+        const mesh = makeBoxProxy(box, 0.05);
+        if (mesh) {
+          carGroup.add(mesh);
+          this.carHitProxies.push({ mesh, carIndex, carGroup });
+        }
+      });
+    }
+  }
+
+  /** Hide non-active houses while zoomed in + refresh pooled lights */
   private syncVisibilityAndLights(): void {
     const insideMode = this.viewMode === 'inside' || this.focusedId !== null;
     this.houses.forEach((house, style) => {
       const isActive = style === this.currentStyle;
       house.root.visible = insideMode ? isActive : true;
-
-      const lights: THREE.PointLight[] = [];
-      house.root.traverse((obj) => {
-        if (obj instanceof THREE.PointLight) {
-          lights.push(obj);
-        }
-      });
-
-      if (!isActive) {
-        lights.forEach((l) => {
-          l.intensity = 0;
-        });
-      } else {
-        // Restore at most the 3 brightest PointLights on the active house
-        const ranked = lights
-          .map((l) => ({ l, base: (l.userData.baseIntensity as number | undefined) ?? l.intensity }))
-          .sort((a, b) => b.base - a.base);
-        ranked.forEach(({ l, base }, idx) => {
-          l.intensity = idx < 3 ? base : 0;
-        });
-      }
     });
+    this.updateLightPool();
   }
 
   private applyHDRI(): void {
@@ -491,6 +794,38 @@ export class RoomEngine {
     this.callbacks.onFocusChange(null);
   }
 
+  public setInteriorZone(zone: InteriorZone): void {
+    if (this.viewMode === 'street') {
+      this.setViewMode('inside');
+    }
+    this.clearHoverHighlight();
+    this.hoveredId = null;
+    this.callbacks.onHoverChange(null);
+    if (this.focusedId) {
+      this.focusedId = null;
+      this.callbacks.onFocusChange(null);
+    }
+    this.syncVisibilityAndLights();
+    const goal = getZoneCameraGoal(this.currentStyle, zone);
+    this.startCameraTransition(goal.pos, goal.target, 0.6);
+    this.applyOverviewConstraints();
+  }
+
+  public focusAdjacentItem(delta: 1 | -1): void {
+    const active = this.getActiveRoom();
+    if (!active || active.items.length === 0) return;
+    const idx = this.focusedId
+      ? active.items.findIndex((i) => i.meta.id === this.focusedId)
+      : -1;
+    const nextIdx =
+      idx === -1
+        ? delta === 1
+          ? 0
+          : active.items.length - 1
+        : (idx + delta + active.items.length) % active.items.length;
+    this.focusItem(active.items[nextIdx].meta.id);
+  }
+
   public toggleItemActive(itemId: string): void {
     const active = this.getActiveRoom();
     if (!active) return;
@@ -518,22 +853,21 @@ export class RoomEngine {
   }
 
   private findItemUnderPointer(clientX: number, clientY: number) {
-    const active = this.getActiveRoom();
-    if (!active) return null;
+    const proxies = this.itemHitProxies.get(this.currentStyle);
+    if (!proxies || proxies.length === 0) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 
     this.raycaster.setFromCamera(this.pointer, this.camera);
 
-    let closest: { item: InteractiveItemHandle; distance: number } | null = null;
-    for (const item of active.items) {
-      const hits = this.raycaster.intersectObjects(item.hitObjects, true);
-      if (hits.length > 0 && (!closest || hits[0].distance < closest.distance)) {
-        closest = { item, distance: hits[0].distance };
-      }
-    }
-    return closest?.item ?? null;
+    const hits = this.raycaster.intersectObjects(
+      proxies.map((p) => p.mesh),
+      false
+    );
+    if (hits.length === 0) return null;
+    const hitMesh = hits[0].object;
+    return proxies.find((p) => p.mesh === hitMesh)?.item ?? null;
   }
 
   private applyHoverHighlight(group: THREE.Object3D): void {
@@ -564,6 +898,10 @@ export class RoomEngine {
   private handlePointerMove = (e: PointerEvent): void => {
     if (this.focusedId) return;
 
+    const now = performance.now();
+    if (now - this.lastPointerMoveMs < POINTER_THROTTLE_MS) return;
+    this.lastPointerMoveMs = now;
+
     if (this.viewMode === 'street') {
       if (this.street) {
         const rect = this.renderer.domElement.getBoundingClientRect();
@@ -572,25 +910,35 @@ export class RoomEngine {
         this.raycaster.setFromCamera(this.pointer, this.camera);
 
         let hitLamp: number | null = null;
-        for (let i = 0; i < this.street.lampGroups.length; i++) {
-          const hits = this.raycaster.intersectObject(this.street.lampGroups[i], true);
-          if (hits.length > 0) {
-            hitLamp = i;
-            break;
-          }
+        const lampHits = this.raycaster.intersectObjects(
+          this.lampHitProxies.map((p) => p.mesh),
+          false
+        );
+        if (lampHits.length > 0) {
+          const found = this.lampHitProxies.find((p) => p.mesh === lampHits[0].object);
+          if (found) hitLamp = found.lampIndex;
         }
+
+        if (hitLamp !== null && hitLamp !== this.lastHoveredLamp) {
+          this.callbacks.onLampFlash?.();
+        }
+        this.lastHoveredLamp = hitLamp;
         this.street.setHoveredLamp(hitLamp);
 
-        // Show pointer cursor when hovering a streetlamp or active car
-        const activeCars = this.street.carGroups.filter((c) => c.visible);
+        // Show pointer cursor when hovering a streetlamp or active car proxy
+        const activeCarMeshes = this.carHitProxies
+          .filter((c) => c.carGroup.visible)
+          .map((c) => c.mesh);
         const hoveringCar =
-          activeCars.length > 0 && this.raycaster.intersectObjects(activeCars, true).length > 0;
+          activeCarMeshes.length > 0 &&
+          this.raycaster.intersectObjects(activeCarMeshes, false).length > 0;
         this.renderer.domElement.style.cursor =
           hitLamp !== null || hoveringCar ? 'pointer' : '';
       }
       return;
     }
 
+    this.lastHoveredLamp = null;
     this.street?.setHoveredLamp(null);
     this.renderer.domElement.style.cursor = '';
 
@@ -609,6 +957,7 @@ export class RoomEngine {
   };
 
   private handlePointerLeave = (): void => {
+    this.lastHoveredLamp = null;
     this.street?.setHoveredLamp(null);
     this.renderer.domElement.style.cursor = '';
     if (this.hoveredId) {
@@ -633,37 +982,38 @@ export class RoomEngine {
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointer, this.camera);
 
-      // 1. Check active passing cars first: clicking a car plays "beep-beep!" + flashes headlights
-      if (this.street) {
-        for (let i = 0; i < this.street.carGroups.length; i++) {
-          const car = this.street.carGroups[i];
-          if (!car.visible) continue;
-          const carHits = this.raycaster.intersectObject(car, true);
-          if (carHits.length > 0) {
-            this.street.flashCarHonk(i);
+      // 1. Check active passing cars first via 12-tri proxies
+      const activeCarProxies = this.carHitProxies.filter((c) => c.carGroup.visible);
+      if (this.street && activeCarProxies.length > 0) {
+        const carHits = this.raycaster.intersectObjects(
+          activeCarProxies.map((c) => c.mesh),
+          false
+        );
+        if (carHits.length > 0) {
+          const hitProxy = activeCarProxies.find((c) => c.mesh === carHits[0].object);
+          if (hitProxy) {
+            this.street.flashCarHonk(hitProxy.carIndex);
             this.callbacks.onCarBeep?.();
             return;
           }
         }
       }
 
-      // 2. Raycast across ALL 4 houses on the street
-      let closestStyle: HousingStyle | null = null;
-      let closestDist = Infinity;
-      this.houses.forEach((house, style) => {
-        const hits = this.raycaster.intersectObject(house.root, true);
-        if (hits.length > 0 && hits[0].distance < closestDist) {
-          closestDist = hits[0].distance;
-          closestStyle = style;
+      // 2. Raycast against the 4 lightweight house Box3 proxies
+      const houseHits = this.raycaster.intersectObjects(
+        this.houseHitProxies.map((p) => p.mesh),
+        false
+      );
+      if (houseHits.length > 0) {
+        const hitHouse = this.houseHitProxies.find((p) => p.mesh === houseHits[0].object);
+        const closestStyle = hitHouse?.style ?? null;
+        if (closestStyle) {
+          if (closestStyle !== this.currentStyle) {
+            this.setStyle(closestStyle, getStyleMeta(closestStyle).palettes[0]);
+            this.callbacks.onStyleChange?.(closestStyle);
+          }
+          this.setViewMode('inside');
         }
-      });
-
-      if (closestStyle) {
-        if (closestStyle !== this.currentStyle) {
-          this.setStyle(closestStyle, getStyleMeta(closestStyle).palettes[0]);
-          this.callbacks.onStyleChange?.(closestStyle);
-        }
-        this.setViewMode('inside');
       }
       return;
     }
@@ -717,6 +1067,8 @@ export class RoomEngine {
       }
     }
 
+    this.updateLightPool();
+
     if (this.isTransitioning) {
       this.camAnimT = Math.min(1, this.camAnimT + dt / this.camAnimDuration);
       // easeInOutCubic for smooth glide with zero jitter
@@ -731,6 +1083,22 @@ export class RoomEngine {
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+
+    // Throttled live perf stats callback (every 500ms)
+    this.perfFrames++;
+    const nowMs = performance.now();
+    const dtMs = nowMs - this.perfLastReportMs;
+    if (dtMs >= PERF_REPORT_MS) {
+      const fps = Math.round((this.perfFrames * 1000) / dtMs);
+      this.perfFrames = 0;
+      this.perfLastReportMs = nowMs;
+      this.callbacks.onPerfStats?.({
+        fps,
+        calls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        lights: this.lightPool.length,
+      });
+    }
   };
 
   public dispose(): void {
@@ -745,6 +1113,8 @@ export class RoomEngine {
     el.removeEventListener('pointerleave', this.handlePointerLeave);
     this.houses.forEach((h) => disposeObject(h.root));
     this.houses.clear();
+    this.hitProxyGroup.clear();
+    this.hitProxyMat.dispose();
     if (this.street) disposeObject(this.street.group);
     this.envRT.dispose();
     this.pmrem.dispose();

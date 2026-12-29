@@ -1,6 +1,9 @@
 import React from 'react';
 import {
+  Activity,
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   CloudRain,
   CloudSnow,
   Compass,
@@ -12,6 +15,7 @@ import {
   Palette,
   Power,
   RefreshCw,
+  Sparkles,
   Sun,
   VolumeX,
   X,
@@ -22,11 +26,31 @@ import type {
   AudioMode,
   HousingStyle,
   InteractiveItemMeta,
+  InteriorZone,
   PalettePreset,
+  PerfStats,
   ViewMode,
   WeatherType,
 } from '../types';
 import { getMiniGameForItem, MiniGamePanel } from './MiniGamePanel';
+
+export interface ToastMessage {
+  id: number;
+  text: string;
+  tone?: 'default' | 'accent';
+}
+
+const INTERIOR_ZONES: Array<{ id: InteriorZone; label: string }> = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'floor1', label: '1F' },
+  { id: 'floor2', label: '2F' },
+  { id: 'garden', label: 'Garden' },
+];
+
+function formatTris(tris: number): string {
+  if (tris >= 1000) return `${(tris / 1000).toFixed(tris >= 100000 ? 0 : 1)}k`;
+  return String(tris);
+}
 
 interface HudOverlayProps {
   style: HousingStyle;
@@ -34,11 +58,17 @@ interface HudOverlayProps {
   weather: WeatherType;
   audioMode: AudioMode;
   viewMode: ViewMode;
+  interiorZone: InteriorZone;
   items: InteractiveItemMeta[];
   focusedItem: InteractiveItemMeta | null;
   hoverInfo: HoverInfo | null;
   itemActive: Record<string, boolean>;
   itemCycle: Record<string, number>;
+  discoveredIds: Set<string>;
+  totalItemsCount: number;
+  cozyScore: number;
+  perfStats: PerfStats | null;
+  toasts: ToastMessage[];
   drawerOpen: boolean;
   onToggleDrawer: () => void;
   onSelectStyle: (style: HousingStyle) => void;
@@ -46,12 +76,15 @@ interface HudOverlayProps {
   onSelectWeather: (weather: WeatherType) => void;
   onSelectAudio: (mode: AudioMode) => void;
   onSelectViewMode: (mode: ViewMode) => void;
+  onSelectInteriorZone: (zone: InteriorZone) => void;
   onFocusItem: (itemId: string) => void;
+  onFocusAdjacentItem: (delta: 1 | -1) => void;
   onExitFocus: () => void;
   onToggleItem: (itemId: string) => void;
   onCycleItem: (itemId: string) => void;
   onPlayChime: (freq: number) => void;
   onPlayFireWhoosh: () => void;
+  onScore: (points: number) => void;
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -60,11 +93,17 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   weather,
   audioMode,
   viewMode,
+  interiorZone,
   items,
   focusedItem,
   hoverInfo,
   itemActive,
   itemCycle,
+  discoveredIds,
+  totalItemsCount,
+  cozyScore,
+  perfStats,
+  toasts,
   drawerOpen,
   onToggleDrawer,
   onSelectStyle,
@@ -72,38 +111,77 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectWeather,
   onSelectAudio,
   onSelectViewMode,
+  onSelectInteriorZone,
   onFocusItem,
+  onFocusAdjacentItem,
   onExitFocus,
   onToggleItem,
   onCycleItem,
   onPlayChime,
   onPlayFireWhoosh,
+  onScore,
 }) => {
   const styleMeta = getStyleMeta(style);
   const focusedIsActive = focusedItem ? Boolean(itemActive[focusedItem.id]) : false;
   const focusedCycleIdx = focusedItem ? itemCycle[focusedItem.id] ?? 0 : 0;
+  const focusedIndex = focusedItem ? items.findIndex((it) => it.id === focusedItem.id) : -1;
   const miniGameKind = focusedItem ? getMiniGameForItem(focusedItem.id) : null;
   const [gameOpen, setGameOpen] = React.useState(false);
+  const [perfOpen, setPerfOpen] = React.useState(false);
 
   React.useEffect(() => {
     setGameOpen(false);
   }, [focusedItem?.id]);
 
+  const discoveredCount = discoveredIds.size;
+
   return (
     <>
+      {/* Subtle Top-Center Floating Toasts */}
+      {toasts.length > 0 && (
+        <div className="toast-stack" aria-live="polite" aria-atomic="true">
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className={`toast-item ${toast.tone === 'accent' ? 'accent' : ''}`}
+            >
+              {toast.text}
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="hud-layer">
         {/* Top Row: Brand & Environment Controls */}
         <div className="hud-row">
-          <div className="glass-panel brand-card hud-interactive">
-            <span
-              className="brand-dot"
-              style={{ backgroundColor: styleMeta.badgeColor, color: styleMeta.badgeColor }}
-            />
-            <div>
-              <div className="brand-title">Mini Room Playground</div>
-              <div className="brand-subtitle">
-                {styleMeta.label} · {styleMeta.subtitle}
+          <div className="top-left-stack">
+            <div className="glass-panel brand-card hud-interactive">
+              <span
+                className="brand-dot"
+                style={{ backgroundColor: styleMeta.badgeColor, color: styleMeta.badgeColor }}
+              />
+              <div>
+                <div className="brand-title">Mini Room Playground</div>
+                <div className="brand-subtitle">
+                  {styleMeta.label} · {styleMeta.subtitle}
+                </div>
               </div>
+            </div>
+
+            {/* Street Mini-Game Progress Pill */}
+            <div className="glass-panel progress-pill hud-interactive" title="Street exploration progress">
+              <span className="progress-stat">
+                <Compass size={12} className="progress-icon" />
+                <span>
+                  Discovered <strong>{discoveredCount}</strong> / {totalItemsCount}
+                </span>
+              </span>
+              <span className="progress-divider" />
+              <span className="progress-stat score">
+                <Sparkles size={12} className="progress-icon-gold" />
+                <strong>{cozyScore}</strong>
+                <span>pts</span>
+              </span>
             </div>
           </div>
 
@@ -113,7 +191,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               <button
                 className={`icon-btn ${viewMode === 'street' ? 'active' : ''}`}
                 onClick={() => onSelectViewMode('street')}
-                title="View full house from the street"
+                title="View full house from the street (Tab)"
               >
                 <Home size={14} />
                 <span>Street View</span>
@@ -121,7 +199,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               <button
                 className={`icon-btn ${viewMode === 'inside' ? 'active' : ''}`}
                 onClick={() => onSelectViewMode('inside')}
-                title="Open house cutaway to inspect inside"
+                title="Open house cutaway to inspect inside (Tab)"
               >
                 <DoorOpen size={14} />
                 <span>Inspect Inside</span>
@@ -203,13 +281,13 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
         </div>
 
-        {/* Bottom Row: Either Style Switcher OR Focused Item Action Card */}
+        {/* Bottom Row: Zone Switcher + Style Switcher OR Focused Item Action Card */}
         <div className="hud-bottom">
           {!focusedItem && (
             <div className="glass-panel hint-pill">
               {viewMode === 'street'
-                ? "Click the house or 'Inspect Inside' to explore interior · Drag to orbit street"
-                : 'Drag to orbit · Scroll to zoom · Click any item to inspect'}
+                ? '1–4 Houses · Tab Inspect · Honk cars & flash lamps'
+                : 'Tab Street · Click any item · ←/→ Tour when zoomed'}
             </div>
           )}
 
@@ -220,10 +298,39 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   <span>{focusedItem.icon}</span>
                   <span>{focusedItem.name}</span>
                 </div>
-                <button className="back-btn" onClick={onExitFocus} title="Return to overview (Esc)">
-                  <ArrowLeft size={13} />
-                  <span>Back</span>
-                </button>
+                <div className="focus-header-controls">
+                  {items.length > 1 && (
+                    <div className="focus-nav-group" role="group" aria-label="Tour items">
+                      <button
+                        className="nav-icon-btn"
+                        onClick={() => onFocusAdjacentItem(-1)}
+                        title="Previous item (←)"
+                        aria-label="Previous item"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span className="focus-nav-count">
+                        {focusedIndex + 1}/{items.length}
+                      </span>
+                      <button
+                        className="nav-icon-btn"
+                        onClick={() => onFocusAdjacentItem(1)}
+                        title="Next item (→)"
+                        aria-label="Next item"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    className="back-btn"
+                    onClick={onExitFocus}
+                    title="Return to overview (Esc)"
+                  >
+                    <ArrowLeft size={13} />
+                    <span>Back</span>
+                  </button>
+                </div>
               </div>
               <p className="focus-card-desc">{focusedItem.description}</p>
               <div className="focus-actions">
@@ -271,26 +378,87 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   kind={miniGameKind}
                   onPlayChime={onPlayChime}
                   onPlayFireWhoosh={onPlayFireWhoosh}
+                  onScore={onScore}
                 />
               )}
             </div>
           ) : (
-            <div className="glass-panel style-switcher hud-interactive" role="tablist">
-              {STYLE_LIST.map((s) => (
-                <button
-                  key={s.id}
-                  role="tab"
-                  aria-selected={style === s.id}
-                  className={`style-btn ${style === s.id ? 'active' : ''}`}
-                  onClick={() => onSelectStyle(s.id)}
+            <div className="bottom-center-stack hud-interactive">
+              {viewMode === 'inside' && (
+                <div
+                  className="glass-panel zone-switcher"
+                  role="tablist"
+                  aria-label="Interior floor zone"
                 >
-                  <span
-                    className="style-btn-dot"
-                    style={{ backgroundColor: s.badgeColor }}
-                  />
-                  <span>{s.label}</span>
-                </button>
-              ))}
+                  {INTERIOR_ZONES.map((z) => (
+                    <button
+                      key={z.id}
+                      role="tab"
+                      aria-selected={interiorZone === z.id}
+                      className={`zone-btn ${interiorZone === z.id ? 'active' : ''}`}
+                      onClick={() => onSelectInteriorZone(z.id)}
+                    >
+                      {z.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="glass-panel style-switcher" role="tablist">
+                {STYLE_LIST.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    role="tab"
+                    aria-selected={style === s.id}
+                    className={`style-btn ${style === s.id ? 'active' : ''}`}
+                    onClick={() => onSelectStyle(s.id)}
+                    title={`${s.label} (${idx + 1})`}
+                  >
+                    <span
+                      className="style-btn-dot"
+                      style={{ backgroundColor: s.badgeColor }}
+                    />
+                    <span>{s.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Toggleable Live Perf Badge */}
+          {perfStats && (
+            <div className="perf-anchor hud-interactive">
+              {perfOpen && (
+                <div className="glass-panel perf-popover">
+                  <div className="perf-row">
+                    <span>Frame Rate</span>
+                    <strong>{perfStats.fps} FPS</strong>
+                  </div>
+                  <div className="perf-row">
+                    <span>Draw Calls</span>
+                    <strong>{perfStats.calls}</strong>
+                  </div>
+                  <div className="perf-row">
+                    <span>Triangles</span>
+                    <strong>{perfStats.triangles.toLocaleString()}</strong>
+                  </div>
+                  <div className="perf-row">
+                    <span>Active Lights</span>
+                    <strong>{perfStats.lights}</strong>
+                  </div>
+                </div>
+              )}
+              <button
+                className={`glass-panel perf-badge ${perfOpen ? 'active' : ''}`}
+                onClick={() => setPerfOpen((v) => !v)}
+                title="Toggle live renderer stats"
+                aria-expanded={perfOpen}
+              >
+                <Activity size={12} />
+                <span>
+                  {perfStats.fps} FPS · {perfStats.lights}L · {formatTris(perfStats.triangles)} tris
+                </span>
+              </button>
             </div>
           )}
         </div>
@@ -313,6 +481,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           {items.map((item) => {
             const isFocused = focusedItem?.id === item.id;
             const isOn = Boolean(itemActive[item.id]);
+            const isDiscovered = discoveredIds.has(item.id);
             return (
               <button
                 key={item.id}
@@ -320,7 +489,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 onClick={() => onFocusItem(item.id)}
               >
                 <span className="item-list-emoji">{item.icon}</span>
-                <span className="item-list-name">{item.shortLabel}</span>
+                <span className="item-list-name">
+                  {item.shortLabel}
+                  {isDiscovered && <span className="item-discovered-dot" title="Discovered" />}
+                </span>
                 <span className={`item-list-badge ${isOn ? 'on' : ''}`} />
               </button>
             );

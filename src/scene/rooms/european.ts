@@ -26,6 +26,25 @@ import {
   createVinylLabelTexture,
 } from '../textures';
 
+function createHardcoverBookRow(count: number, maxWidth: number, goldMat: THREE.Material): THREE.Group {
+  const row = new THREE.Group();
+  const colors = ['#5c1e26', '#213f33', '#1f2e4a', '#7c5328', '#3c2a42', '#6b3b24'];
+  let x = -maxWidth / 2;
+  for (let i = 0; i < count; i++) {
+    const t = 0.036 + ((i * 17) % 10) * 0.0022;
+    const h = 0.22 + ((i * 23) % 10) * 0.009;
+    const d = 0.16 + ((i * 13) % 6) * 0.006;
+    if (x + t > maxWidth / 2) break;
+    const mat = new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.72 });
+    const book = createBox(t - 0.003, h, d, mat, x + t / 2, h / 2, 0);
+    if (i === count - 1) book.rotation.z = -0.09;
+    const band = createBox(t - 0.002, 0.012, d + 0.004, goldMat, x + t / 2, h * 0.74, 0);
+    row.add(book, band);
+    x += t;
+  }
+  return row;
+}
+
 export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
   const root = new THREE.Group();
   const items: InteractiveItemHandle[] = [];
@@ -59,7 +78,8 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
 
   // New Poly Haven mantel clock & brass vase accents
   attachModel('mantel_clock_01', { targetHeight: 0.32, pos: [-2.65, 1.5, -2.3], parent: root });
-  attachModel('brass_vase_01', { targetHeight: 0.3, pos: [-0.92, 0.62, 1.05], parent: root });
+  attachModel('brass_vase_02', { targetHeight: 0.3, pos: [-0.92, 0.62, 1.05], parent: root });
+  attachModel('ceramic_vase_03', { targetHeight: 0.34, pos: [-3.08, 1.5, -2.3], parent: root });
 
   // Classic wainscoting molding & rug
   root.add(createBox(5.6, 0.08, 0.08, creamMat, INDOOR_CX, 1.05, -2.86));
@@ -83,7 +103,7 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
       rotY: idx * 1.57,
       parent: root,
     });
-    attachModel('shrub_01', {
+    attachModel('shrub_03', {
       targetSpan: 0.78,
       pos: [tx, 0.28, tz],
       rotY: idx * 2.1,
@@ -428,9 +448,13 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
     g.position.set(-4.65, 0, 1.35);
     g.rotation.y = Math.PI / 2;
 
-    // Real worn wooden bookshelf + encyclopedia set + globe
+    // Real worn wooden bookshelf + lightweight hardcover books + globe
     attachModel('wooden_bookshelf_worn', { targetHeight: 1.92, pos: [0, 0, 0], parent: g });
-    attachModel('book_encyclopedia_set_01', { targetSpan: 0.58, pos: [-0.2, 1.24, 0.04], parent: g });
+    const shelfBooks1 = createHardcoverBookRow(11, 0.56, goldMat);
+    shelfBooks1.position.set(-0.18, 1.24, 0.04);
+    const shelfBooks2 = createHardcoverBookRow(9, 0.46, goldMat);
+    shelfBooks2.position.set(0.12, 0.84, 0.04);
+    g.add(shelfBooks1, shelfBooks2);
     const globe = new THREE.Mesh(
       new THREE.SphereGeometry(0.16, 22, 18),
       new THREE.MeshStandardMaterial({ map: createGlobeTexture(), roughness: 0.38 })
@@ -523,8 +547,11 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
     attachModel('side_table_01', { targetHeight: 0.58, pos: [0.35, 0.02, -1.55], parent: g });
     attachModel('vintage_oil_lamp', { targetHeight: 0.34, pos: [0.35, 0.6, -1.55], parent: g });
     attachModel('brass_candleholders', { targetHeight: 0.28, pos: [0.85, 0.94, -2.02], parent: g });
-    attachModel('mantel_clock_01', { targetHeight: 0.26, pos: [1.38, 0.94, -2.02], parent: g });
-    attachModel('book_encyclopedia_set_01', { targetSpan: 0.44, pos: [1.15, 0.94, -2.02], parent: g });
+    attachModel('alarm_clock_01', { targetHeight: 0.2, pos: [1.38, 0.94, -2.0], rotY: -0.25, parent: g });
+    const dresserBooks = createHardcoverBookRow(7, 0.34, goldMat);
+    dresserBooks.position.set(1.12, 0.94, -2.02);
+    g.add(dresserBooks);
+    attachModel('wooden_bowl_02', { targetSpan: 0.24, pos: [0.16, 0.6, -1.62], parent: g });
     attachModel('potted_plant_04', { targetHeight: 0.88, pos: [3.35, 0.02, -1.65], parent: g });
 
     // Plush patterned bedroom rug beneath GothicBed_01

@@ -25,10 +25,14 @@ interface MiniGamePanelProps {
   kind: MiniGameKind;
   onPlayChime: (freq: number) => void;
   onPlayFireWhoosh: () => void;
+  onScore?: (points: number) => void;
 }
 
 /** 1. Stoke the Hearth — hit the golden sweet spot with the bellows! */
-const HearthGame: React.FC<{ onWhoosh: () => void }> = ({ onWhoosh }) => {
+const HearthGame: React.FC<{ onWhoosh: () => void; onScore?: (points: number) => void }> = ({
+  onWhoosh,
+  onScore,
+}) => {
   const [pos, setPos] = useState(50);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -56,12 +60,15 @@ const HearthGame: React.FC<{ onWhoosh: () => void }> = ({ onWhoosh }) => {
     onWhoosh();
     if (pos >= 38 && pos <= 62) {
       const nextStreak = streak + 1;
+      const pts = 10 * nextStreak;
       setStreak(nextStreak);
-      setScore((s) => s + 10 * nextStreak);
-      setFeedback(`Roaring! ×${nextStreak} streak`);
+      setScore((s) => s + pts);
+      onScore?.(pts);
+      setFeedback(`Roaring! ×${nextStreak} streak (+${pts})`);
     } else if (pos >= 25 && pos <= 75) {
       setStreak(1);
       setScore((s) => s + 5);
+      onScore?.(5);
       setFeedback('Warm puff! +5');
     } else {
       setStreak(0);
@@ -92,7 +99,10 @@ const HearthGame: React.FC<{ onWhoosh: () => void }> = ({ onWhoosh }) => {
 };
 
 /** 2. Perfect Tea / Coffee Pour — hold to fill, release in the 72–88% sweet spot! */
-const PourGame: React.FC<{ onChime: (freq: number) => void }> = ({ onChime }) => {
+const PourGame: React.FC<{ onChime: (freq: number) => void; onScore?: (points: number) => void }> = ({
+  onChime,
+  onScore,
+}) => {
   const [fill, setFill] = useState(0);
   const [pouring, setPouring] = useState(false);
   const [score, setScore] = useState(0);
@@ -112,9 +122,11 @@ const PourGame: React.FC<{ onChime: (freq: number) => void }> = ({ onChime }) =>
     setPouring(false);
     if (fill >= 72 && fill <= 88) {
       const next = combo + 1;
+      const pts = 20 * next;
       setCombo(next);
-      setScore((s) => s + 20 * next);
-      setMsg(`Perfect pour! (${Math.round(fill)}%) ×${next}`);
+      setScore((s) => s + pts);
+      onScore?.(pts);
+      setMsg(`Perfect pour! (${Math.round(fill)}%) +${pts}`);
       onChime(523.25);
     } else if (fill > 88) {
       setCombo(0);
@@ -178,7 +190,10 @@ const MELODY_NOTES = [
 ];
 
 /** 3. Melody Chimes — repeat the glowing pentatonic sequence! */
-const MelodyGame: React.FC<{ onChime: (freq: number) => void }> = ({ onChime }) => {
+const MelodyGame: React.FC<{
+  onChime: (freq: number) => void;
+  onScore?: (points: number) => void;
+}> = ({ onChime, onScore }) => {
   const [seq, setSeq] = useState<number[]>([]);
   const [playerIdx, setPlayerIdx] = useState(0);
   const [lit, setLit] = useState<number | null>(null);
@@ -220,11 +235,13 @@ const MelodyGame: React.FC<{ onChime: (freq: number) => void }> = ({ onChime }) 
 
     if (idx === seq[playerIdx]) {
       if (playerIdx + 1 === seq.length) {
+        const pts = 15 * seq.length;
+        onScore?.(pts);
         const nextSeq = [...seq, Math.floor(Math.random() * 4)];
         setSeq(nextSeq);
         setPlayerIdx(0);
         setLevel((l) => l + 1);
-        setMsg(`Nice! Level ${nextSeq.length}`);
+        setMsg(`Nice! +${pts} · Level ${nextSeq.length}`);
         window.setTimeout(() => playSequence(nextSeq), 650);
       } else {
         setPlayerIdx(playerIdx + 1);
@@ -270,8 +287,9 @@ export const MiniGamePanel: React.FC<MiniGamePanelProps> = ({
   kind,
   onPlayChime,
   onPlayFireWhoosh,
+  onScore,
 }) => {
-  if (kind === 'hearth') return <HearthGame onWhoosh={onPlayFireWhoosh} />;
-  if (kind === 'pour') return <PourGame onChime={onPlayChime} />;
-  return <MelodyGame onChime={onPlayChime} />;
+  if (kind === 'hearth') return <HearthGame onWhoosh={onPlayFireWhoosh} onScore={onScore} />;
+  if (kind === 'pour') return <PourGame onChime={onPlayChime} onScore={onScore} />;
+  return <MelodyGame onChime={onPlayChime} onScore={onScore} />;
 };

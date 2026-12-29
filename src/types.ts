@@ -5,6 +5,14 @@ export type TimeOfDay = 'morning' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'rain' | 'snow';
 export type AudioMode = 'off' | 'fireplace' | 'music';
 export type ViewMode = 'street' | 'inside';
+export type InteriorZone = 'overview' | 'floor1' | 'floor2' | 'garden';
+
+export interface PerfStats {
+  fps: number;
+  calls: number;
+  triangles: number;
+  lights: number;
+}
 
 export interface PalettePreset {
   id: string;

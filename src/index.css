@@ -705,3 +705,282 @@ body,
   background: rgba(245, 185, 97, 0.22);
   border-color: rgba(245, 185, 97, 0.55);
 }
+
+/* Top-Left Stack & Street Progress Pill */
+.top-left-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.progress-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--glass-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.progress-stat strong {
+  color: var(--glass-text);
+  font-weight: 700;
+}
+
+.progress-stat.score strong {
+  color: #f5c87a;
+}
+
+.progress-icon {
+  opacity: 0.78;
+}
+
+.progress-icon-gold {
+  color: #f5b961;
+}
+
+.progress-divider {
+  width: 1px;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Subtle Floating Toasts */
+.toast-stack {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.toast-item {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(18, 18, 26, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--glass-text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+  animation: toastLifecycle 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.toast-item.accent {
+  border-color: rgba(245, 185, 97, 0.5);
+  color: #fde3b4;
+  background: rgba(28, 22, 14, 0.88);
+}
+
+@keyframes toastLifecycle {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+/* Bottom Center Stack & Interior Zone Switcher */
+.bottom-center-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.zone-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  animation: cardRise 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.zone-btn {
+  border: none;
+  background: transparent;
+  color: var(--glass-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.zone-btn:hover {
+  color: var(--glass-text);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.zone-btn.active {
+  background: rgba(245, 185, 97, 0.92);
+  color: #1c1610;
+}
+
+/* Focus Card Prev / Next Tour Controls */
+.focus-header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.focus-nav-group {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 2px;
+}
+
+.nav-icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--glass-text);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.nav-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.focus-nav-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--glass-muted);
+  padding: 0 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-discovered-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #81b29a;
+  margin-left: 6px;
+  vertical-align: middle;
+  opacity: 0.9;
+}
+
+/* Toggleable Live Perf Badge */
+.perf-anchor {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.perf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--glass-muted);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.perf-badge:hover,
+.perf-badge.active {
+  color: var(--glass-text);
+  background: var(--glass-bg-strong);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.perf-popover {
+  width: 176px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--glass-bg-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+  animation: cardRise 0.18s ease-out;
+}
+
+.perf-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--glass-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.perf-row strong {
+  color: var(--glass-text);
+  font-weight: 600;
+}
+
+@media (max-width: 1120px) {
+  .hint-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 780px) {
+  .progress-pill {
+    font-size: 11px;
+    padding: 5px 10px;
+    gap: 7px;
+  }
+  .perf-anchor {
+    display: none;
+  }
+  .toast-stack {
+    top: 12px;
+  }
+  .focus-card-header {
+    flex-wrap: wrap;
+  }
+}

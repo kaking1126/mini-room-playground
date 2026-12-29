@@ -54,8 +54,8 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
 
   // New Poly Haven Chinese cabinet, brass vase & wooden bowl
   attachModel('chinese_cabinet', { targetHeight: 1.92, pos: [-4.55, 0, -2.35], rotY: 0, parent: root });
-  attachModel('brass_vase_01', { targetHeight: 0.36, pos: [-4.58, 0.85, -1.0], parent: root });
-  attachModel('wooden_bowl_01', { targetSpan: 0.28, pos: [-0.75, 0.48, 0.88], parent: root });
+  attachModel('brass_vase_02', { targetHeight: 0.36, pos: [-4.58, 0.85, -1.0], parent: root });
+  attachModel('wooden_bowl_02', { targetSpan: 0.28, pos: [-0.75, 0.48, 0.88], parent: root });
 
   // Decorative vermilion lattice railing along courtyard edge
   const railPostPositions = [PARTITION_X + 0.15, OUTDOOR_CX + 1.95];
@@ -65,13 +65,13 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
   root.add(createBox(OUTDOOR_W - 0.35, 0.08, 0.12, accentMat, OUTDOOR_CX, 0.78, 2.7));
 
   // Lightweight Poly Haven courtyard foliage & stool
-  attachModel('potted_plant_01', {
-    targetHeight: 1.65,
+  attachModel('calathea_orbifolia_01', {
+    targetHeight: 1.28,
     pos: [OUTDOOR_CX + 1.42, -0.04, -1.68],
     rotY: -0.5,
     parent: root,
   });
-  attachModel('shrub_01', {
+  attachModel('shrub_03', {
     targetSpan: 0.98,
     pos: [OUTDOOR_CX + 1.38, -0.04, 1.85],
     rotY: 0.9,
@@ -135,15 +135,26 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
     const g = new THREE.Group();
     g.position.set(OUTDOOR_CX - 0.1, 0, 0.2);
 
-    // Photorealistic mossy rock clusters (alternating both Poly Haven rock sets)
-    [0.15, 1.2, 2.25, 3.3, 4.35, 5.4].forEach((a, i) => {
-      attachModel(i % 2 === 0 ? 'rock_moss_set_01' : 'rock_moss_set_02', {
-        targetSpan: i % 2 === 0 ? 1.12 : 0.9,
-        pos: [Math.cos(a) * 1.24, -0.05, Math.sin(a) * 1.05],
+    // 3 well-placed mossy rock clusters + sculpted dark-granite coping stone rim ring
+    [0.35, 2.4, 4.5].forEach((a, i) => {
+      attachModel(i % 2 === 0 ? 'rock_moss_set_02' : 'rock_moss_set_01', {
+        targetSpan: i === 1 ? 1.18 : 1.02,
+        pos: [Math.cos(a) * 1.36, -0.05, Math.sin(a) * 1.14],
         rotY: a + 0.6,
         parent: g,
       });
     });
+    const pondRimMat = createStonePBR('#5c5c56', 2, 1);
+    const pondRim = new THREE.Mesh(
+      new THREE.TorusGeometry(1.42, 0.14, 10, 32),
+      pondRimMat
+    );
+    pondRim.rotation.x = Math.PI / 2;
+    pondRim.scale.set(1.06, 0.88, 0.62);
+    pondRim.position.y = 0.12;
+    pondRim.receiveShadow = true;
+    pondRim.castShadow = true;
+    g.add(pondRim);
     attachModel('fern_02', { targetHeight: 0.58, pos: [1.35, -0.04, -0.92], rotY: 0.7, parent: g });
 
     const waterMat = createWaterMaterial('#0c2f29', '#255c50');
@@ -580,6 +591,7 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
     attachModel('chinese_armchair', { targetHeight: 1.0, pos: [-0.95, 0.02, -0.15], rotY: 1.25, parent: g });
     attachModel('chinese_console_table', { targetSpan: 1.45, pos: [0.55, 0.02, -1.25], rotY: 0, parent: g });
     attachModel('brass_vase_01', { targetHeight: 0.36, pos: [0.55, 0.86, -1.25], parent: g });
+    attachModel('ceramic_vase_04', { targetHeight: 0.3, pos: [0.88, 0.86, -1.24], parent: g });
     attachModel('tea_set_01', { targetSpan: 0.56, pos: [0.18, 0.86, -1.22], parent: g });
     attachModel('antique_ceramic_vase_01', { targetHeight: 0.58, pos: [1.92, 0.02, -2.15], parent: g });
     attachModel('potted_plant_04', { targetHeight: 0.92, pos: [3.35, 0.02, -1.65], parent: g });

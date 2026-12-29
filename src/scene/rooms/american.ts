@@ -48,23 +48,25 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
   });
   root.add(shell.group);
 
-  // New Poly Haven fireplace mantel clock, vase, vintage radio & desk lamp
+  // Lightweight Poly Haven mantel clock, vase, cassette player, wall clock & desk lamp
   attachModel('mantel_clock_01', { targetHeight: 0.3, pos: [-2.95, 1.48, -2.3], parent: root });
-  attachModel('ceramic_vase_02', { targetHeight: 0.34, pos: [-2.22, 1.48, -2.3], parent: root });
-  attachModel('vintage_radio_transceiver', { targetSpan: 0.48, pos: [-0.15, 0.82, -1.55], rotY: -0.15, parent: root });
+  attachModel('ceramic_vase_04', { targetHeight: 0.34, pos: [-2.22, 1.48, -2.3], parent: root });
+  attachModel('cassette_player', { targetSpan: 0.44, pos: [-0.15, 0.82, -1.55], rotY: -0.15, parent: root });
   attachModel('desk_lamp_arm_01', { targetHeight: 0.56, pos: [-3.95, 0, -2.1], rotY: 0.6, parent: root });
+  attachModel('wall_clock', { targetHeight: 0.48, pos: [-1.2, 2.15, -2.85], parent: root });
+  attachModel('wooden_stool_01', { targetHeight: 0.48, pos: [OUTDOOR_CX - 1.38, -0.04, 1.95], rotY: 0.3, parent: root });
 
   // Mid-century rug & sofa
   root.add(createBox(3.4, 0.03, 2.6, rugMat, INDOOR_CX + 0.15, 0.015, 0.55));
   // Real Poly Haven sofa & mid-century lounge chair
   attachModel('sofa_03', { targetSpan: 2.15, pos: [-4.22, 0, 0.72], rotY: Math.PI / 2, parent: root });
   attachModel('mid_century_lounge_chair', { targetHeight: 0.88, pos: [-1.7, 0, 2.02], rotY: 2.65, parent: root });
-  attachModel('potted_plant_02', { targetHeight: 0.95, pos: [-0.45, 0, 2.15], parent: root });
+  attachModel('potted_plant_04', { targetHeight: 0.95, pos: [-0.45, 0, 2.15], parent: root });
 
   // Lightweight Poly Haven greenery framing the cedar deck
   [
-    ['potted_plant_01', OUTDOOR_CX + 1.48, -1.92, 1.65, 0.2],
-    ['shrub_01', OUTDOOR_CX + 0.28, -2.18, 1.05, 1.4],
+    ['calathea_orbifolia_01', OUTDOOR_CX + 1.48, -1.92, 1.15, 0.2],
+    ['shrub_03', OUTDOOR_CX + 0.28, -2.18, 1.05, 1.4],
     ['potted_plant_04', OUTDOOR_CX + 1.62, 1.92, 1.35, -0.7],
   ].forEach(([id, px, pz, h, rot]) => {
     attachModel(id as string, {
@@ -543,13 +545,14 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
     g.add(createRoundedBox(0.54, 0.14, 0.34, 0.04, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.85 }), -1.58, 0.62, -1.78));
     g.add(createRoundedBox(0.54, 0.14, 0.34, 0.04, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.85 }), -0.92, 0.62, -1.78));
 
-    // Dresser, reading lamp, vintage radio, bowl & loft plant
+    // Dresser, reading lamp, boombox, alarm clock, bowl & loft plant
     attachModel('drawer_cabinet', { targetHeight: 0.88, pos: [1.05, 0.02, -2.05], parent: g });
     attachModel('desk_lamp_arm_01', { targetHeight: 0.48, pos: [0.82, 0.9, -2.05], rotY: 0.4, parent: g });
-    attachModel('vintage_radio_transceiver', { targetSpan: 0.42, pos: [1.32, 0.9, -2.05], rotY: -0.2, parent: g });
-    attachModel('wooden_bowl_01', { targetSpan: 0.24, pos: [1.05, 0.9, -1.92], parent: g });
+    attachModel('boombox', { targetSpan: 0.46, pos: [1.34, 0.9, -2.05], rotY: -0.2, parent: g });
+    attachModel('wooden_bowl_02', { targetSpan: 0.24, pos: [1.05, 0.9, -1.92], parent: g });
+    attachModel('alarm_clock_01', { targetHeight: 0.18, pos: [0.58, 0.9, -1.92], rotY: 0.35, parent: g });
     attachModel('mid_century_lounge_chair', { targetHeight: 0.84, pos: [1.18, 0.02, 0.88], rotY: -2.25, parent: g });
-    attachModel('potted_plant_01', { targetHeight: 0.95, pos: [3.35, 0.02, -1.65], parent: g });
+    attachModel('calathea_orbifolia_01', { targetHeight: 0.92, pos: [3.35, 0.02, -1.65], parent: g });
 
     // Geometric loft rug under bed
     g.add(createBox(2.95, 0.03, 2.75, rugMat, -1.15, 0.025, -0.92));
