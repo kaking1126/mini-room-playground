@@ -11,7 +11,8 @@ export interface StreetEnvironmentHandle {
     elapsed: number,
     timeOfDay: TimeOfDay,
     weather: WeatherType,
-    activeHouseX?: number
+    activeHouseX?: number,
+    isInside?: boolean
   ) => void;
 }
 
@@ -197,12 +198,37 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   const group = new THREE.Group();
   group.name = 'neighborhood_street';
 
-  // === Starry Night Sky Dome & Soft Crescent Moon (replaces bright HDRI sun glare) ===
-  const skyMat = createSkyGradientMaterial('#060914', '#141f38');
-  skyMat.uniforms.uStars.value = 1.0;
+  // === Smooth Starry Night Sky Dome (zero blocky shader patches) ===
+  const skyMat = createSkyGradientMaterial('#070d1f', '#1c2c4a');
+  skyMat.uniforms.uStars.value = 0.0;
   skyMat.side = THREE.BackSide;
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(95, 24, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(165, 24, 16), skyMat);
   group.add(skyDome);
+
+  // Real crisp pinpoint starfield on upper sky hemisphere
+  const starCount = 320;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(0.18 + Math.random() * 0.82); // upper hemisphere only
+    const r = 145;
+    starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    starPos[i * 3 + 1] = r * Math.cos(phi);
+    starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({
+    color: '#dce8ff',
+    size: 0.65,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.85,
+    fog: false,
+    depthWrite: false,
+  });
+  const stars = new THREE.Points(starGeo, starMat);
+  group.add(stars);
 
   // Soft low-brightness crescent moon clearly visible above the skyline
   const moonTex = createCrescentMoonTexture();
@@ -212,17 +238,17 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
     depthWrite: false,
     fog: false,
   });
-  const moon = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2), moonMat);
-  moon.position.set(-4.0, 22.5, -52.0);
+  const moon = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5), moonMat);
+  moon.position.set(-3.0, 26.0, -68.0);
   group.add(moon);
 
-  // Wide earth/grass lot spanning all 4 houses
+  // Wide earth/grass lot spanning far to avoid dark horizon cutoffs
   const grassMat = new THREE.MeshStandardMaterial({
     color: '#1d261a',
     roughness: 0.96,
     metalness: 0.0,
   });
-  const groundLot = new THREE.Mesh(new THREE.PlaneGeometry(STREET_W + 16, 36), grassMat);
+  const groundLot = new THREE.Mesh(new THREE.PlaneGeometry(200, 140), grassMat);
   groundLot.rotation.x = -Math.PI / 2;
   groundLot.position.set(0, -0.46, 1.5);
   groundLot.receiveShadow = true;
@@ -409,21 +435,27 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
 
   return {
     group,
-    update(elapsed, _timeOfDay, weather, activeHouseX = -21) {
+    update(elapsed, _timeOfDay, weather, activeHouseX = -21, isInside = false) {
       const dt = Math.min(Math.max(elapsed - lastElapsed, 0), 0.05);
       lastElapsed = elapsed;
 
       skyMat.uniforms.uTime.value = elapsed;
+      moon.position.x = activeHouseX * 0.65 - 3;
 
-      // Enable PointLight only on the 2 closest streetlamps for smooth Chrome FPS
-      const sortedIndices = LAMP_POSITIONS
-        .map((lx, i) => ({ i, d: Math.abs(lx - activeHouseX) }))
-        .sort((a, b) => a.d - b.d);
-      const nearestTwo = new Set([sortedIndices[0].i, sortedIndices[1].i]);
+      // Enable PointLight on at most 1 nearest streetlamp in street mode, 0 when inspecting inside
+      let nearestIdx = 0;
+      let nearestDist = Infinity;
+      LAMP_POSITIONS.forEach((lx, i) => {
+        const d = Math.abs(lx - activeHouseX);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestIdx = i;
+        }
+      });
 
       const flicker = 0.96 + Math.sin(elapsed * 2.4) * 0.04;
       lampLights.forEach((l, i) => {
-        l.visible = nearestTwo.has(i);
+        l.visible = !isInside && i === nearestIdx;
         if (l.visible) l.intensity = 6.5 * flicker;
       });
       lampBulbs.forEach((b) => {

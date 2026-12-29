@@ -1,10 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { getStyleMeta, STYLE_LIST, TIME_PRESETS } from '../data/styles';
 import type {
   HousingStyle,
@@ -62,8 +58,6 @@ export class RoomEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
-  private composer: EffectComposer;
-  private bloomPass: UnrealBloomPass;
   private pmrem: THREE.PMREMGenerator;
   private envRT: THREE.WebGLRenderTarget;
   private controls: OrbitControls;
@@ -88,8 +82,12 @@ export class RoomEngine {
   private itemActive: Record<string, boolean> = {};
   private itemCycle: Record<string, number> = {};
 
+  private camStartPos = new THREE.Vector3();
+  private camStartTarget = new THREE.Vector3();
   private camGoalPos = new THREE.Vector3();
   private camGoalTarget = new THREE.Vector3();
+  private camAnimT = 1;
+  private camAnimDuration = 0.65;
   private isTransitioning = false;
 
   private pointerDownPos = { x: 0, y: 0 };
@@ -112,10 +110,11 @@ export class RoomEngine {
     this.currentStyle = initialStyle;
 
     this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2('#10192e', 0.008);
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 140);
+    this.camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 300);
 
     const initGoal = getCameraGoal(initialStyle, 'street');
     this.camera.position.copy(initGoal.pos);
@@ -127,7 +126,8 @@ export class RoomEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    // Cap pixel ratio at 1.0 for buttery 60 FPS on HiDPI Chrome displays with native MSAA
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -142,18 +142,6 @@ export class RoomEngine {
     this.envRT = this.pmrem.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRT.texture;
     roomEnv.dispose();
-
-    // Selective bloom at HALF resolution for 4× lower GPU fill cost
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
-      0.38,
-      0.52,
-      0.86
-    );
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -228,7 +216,7 @@ export class RoomEngine {
 
     this.currentStyle = initialStyle;
     this.updateKeyLightForHouse(initialStyle);
-    this.syncActiveHouseLights();
+    this.syncVisibilityAndLights();
     this.applyLighting();
     this.applyHDRI();
     this.refreshShadows();
@@ -319,15 +307,23 @@ export class RoomEngine {
     next.setViewMode?.(this.viewMode);
 
     this.updateKeyLightForHouse(style);
-    this.syncActiveHouseLights();
+    this.syncVisibilityAndLights();
     this.refreshShadows();
     this.callbacks.onItemsChanged(next.items.map((i) => i.meta));
 
     const goal = getCameraGoal(style, this.viewMode);
-    this.camGoalPos.copy(goal.pos);
-    this.camGoalTarget.copy(goal.target);
+    this.startCameraTransition(goal.pos, goal.target);
     if (this.viewMode === 'street') this.applyStreetConstraints();
     else this.applyOverviewConstraints();
+  }
+
+  private startCameraTransition(pos: THREE.Vector3, target: THREE.Vector3, duration = 0.65): void {
+    this.camStartPos.copy(this.camera.position);
+    this.camStartTarget.copy(this.controls.target);
+    this.camGoalPos.copy(pos);
+    this.camGoalTarget.copy(target);
+    this.camAnimT = 0;
+    this.camAnimDuration = duration;
     this.isTransitioning = true;
   }
 
@@ -343,41 +339,56 @@ export class RoomEngine {
       this.callbacks.onFocusChange(null);
       active?.setViewMode?.('street');
       const goal = getCameraGoal(this.currentStyle, 'street');
-      this.camGoalPos.copy(goal.pos);
-      this.camGoalTarget.copy(goal.target);
+      this.startCameraTransition(goal.pos, goal.target);
       this.applyStreetConstraints();
     } else {
       active?.setViewMode?.('inside');
       if (!this.focusedId) {
         const goal = getCameraGoal(this.currentStyle, 'inside');
-        this.camGoalPos.copy(goal.pos);
-        this.camGoalTarget.copy(goal.target);
+        this.startCameraTransition(goal.pos, goal.target);
         this.applyOverviewConstraints();
       }
     }
-    this.isTransitioning = true;
-    this.refreshShadows();
+    // No shadow re-bake on zoom toggle — eliminates click-to-zoom hang!
+    this.syncVisibilityAndLights();
     this.callbacks.onViewModeChange?.(mode);
   }
 
   public setPalette(palette: PalettePreset): void {
     this.getActiveRoom()?.applyPalette(palette);
-    this.refreshShadows();
   }
 
   private refreshShadows(): void {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  /** Enable PointLights only on the active house to cut fragment-shader cost by ~4× */
-  private syncActiveHouseLights(): void {
+  /** Hide non-active houses while zoomed in + cap active PointLights to at most 3 */
+  private syncVisibilityAndLights(): void {
+    const insideMode = this.viewMode === 'inside' || this.focusedId !== null;
     this.houses.forEach((house, style) => {
       const isActive = style === this.currentStyle;
+      house.root.visible = insideMode ? isActive : true;
+
+      const lights: THREE.PointLight[] = [];
       house.root.traverse((obj) => {
         if (obj instanceof THREE.PointLight) {
-          obj.visible = isActive;
+          lights.push(obj);
         }
       });
+
+      if (!isActive) {
+        lights.forEach((l) => {
+          l.visible = false;
+        });
+      } else {
+        // Keep only the 3 brightest PointLights enabled (emissive bulbs/flames remain glowing)
+        const ranked = lights
+          .map((l) => ({ l, score: l.intensity }))
+          .sort((a, b) => b.score - a.score);
+        ranked.forEach(({ l }, idx) => {
+          l.visible = idx < 3;
+        });
+      }
     });
   }
 
@@ -399,18 +410,17 @@ export class RoomEngine {
   private applyLighting(): void {
     const p = TIME_PRESETS.night;
     this.ambientLight.color.set(p.ambientColor);
-    this.ambientLight.intensity = p.ambientIntensity * 0.78;
+    this.ambientLight.intensity = p.ambientIntensity * 1.15;
     this.hemiLight.color.set(p.hemiSky);
     this.hemiLight.groundColor.set(p.hemiGround);
-    this.hemiLight.intensity = p.hemiIntensity * 0.85;
+    this.hemiLight.intensity = p.hemiIntensity * 1.1;
     this.keyLight.color.set(p.keyColor);
     this.keyLight.intensity = p.keyIntensity;
     this.fillLight.color.set(p.fillColor);
     this.fillLight.intensity = p.fillIntensity;
     this.renderer.toneMappingExposure = p.exposure;
-    this.scene.environmentIntensity = 0.28;
-    this.scene.background = new THREE.Color('#090e1c');
-    this.bloomPass.strength = 0.52;
+    this.scene.environmentIntensity = 0.34;
+    this.scene.background = new THREE.Color('#0c1428');
   }
 
   public focusItem(itemId: string): void {
@@ -429,29 +439,31 @@ export class RoomEngine {
 
     const hx = HOUSE_X[this.currentStyle];
     this.focusedId = itemId;
-    this.camGoalPos.set(
-      handle.meta.cameraPos[0] + hx,
-      handle.meta.cameraPos[1],
-      handle.meta.cameraPos[2]
-    );
-    this.camGoalTarget.set(
-      handle.meta.cameraTarget[0] + hx,
-      handle.meta.cameraTarget[1],
-      handle.meta.cameraTarget[2]
+    this.syncVisibilityAndLights();
+    this.startCameraTransition(
+      new THREE.Vector3(
+        handle.meta.cameraPos[0] + hx,
+        handle.meta.cameraPos[1],
+        handle.meta.cameraPos[2]
+      ),
+      new THREE.Vector3(
+        handle.meta.cameraTarget[0] + hx,
+        handle.meta.cameraTarget[1],
+        handle.meta.cameraTarget[2]
+      ),
+      0.58
     );
     this.applyFocusConstraints();
-    this.isTransitioning = true;
     this.callbacks.onFocusChange(handle.meta);
   }
 
   public exitFocus(): void {
     if (!this.focusedId) return;
     this.focusedId = null;
+    this.syncVisibilityAndLights();
     const goal = getCameraGoal(this.currentStyle, this.viewMode);
-    this.camGoalPos.copy(goal.pos);
-    this.camGoalTarget.copy(goal.target);
+    this.startCameraTransition(goal.pos, goal.target, 0.58);
     this.applyOverviewConstraints();
-    this.isTransitioning = true;
     this.callbacks.onFocusChange(null);
   }
 
@@ -605,8 +617,6 @@ export class RoomEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
-    this.bloomPass.setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
   };
 
   private animate = (): void => {
@@ -615,10 +625,11 @@ export class RoomEngine {
 
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.getElapsedTime();
+    const insideMode = this.viewMode === 'inside' || this.focusedId !== null;
 
-    this.street?.update(elapsed, this.timeOfDay, this.weather, HOUSE_X[this.currentStyle]);
+    this.street?.update(elapsed, this.timeOfDay, this.weather, HOUSE_X[this.currentStyle], insideMode);
 
-    // Animate only the active house items for 4× smoother Chrome performance
+    // Animate only the active house items for silky 60 FPS
     const activeHouse = this.houses.get(this.currentStyle);
     if (activeHouse) {
       activeHouse.update(dt, elapsed, this.timeOfDay, this.weather);
@@ -636,19 +647,19 @@ export class RoomEngine {
     }
 
     if (this.isTransitioning) {
-      const alpha = Math.min(1, dt * 4.8);
-      this.camera.position.lerp(this.camGoalPos, alpha);
-      this.controls.target.lerp(this.camGoalTarget, alpha);
-      if (
-        this.camera.position.distanceTo(this.camGoalPos) < 0.04 &&
-        this.controls.target.distanceTo(this.camGoalTarget) < 0.04
-      ) {
+      this.camAnimT = Math.min(1, this.camAnimT + dt / this.camAnimDuration);
+      // easeInOutCubic for smooth glide with zero jitter
+      const t = this.camAnimT;
+      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      this.camera.position.lerpVectors(this.camStartPos, this.camGoalPos, e);
+      this.controls.target.lerpVectors(this.camStartTarget, this.camGoalTarget, e);
+      if (this.camAnimT >= 1) {
         this.isTransitioning = false;
       }
     }
 
     this.controls.update();
-    this.composer.render();
+    this.renderer.render(this.scene, this.camera);
   };
 
   public dispose(): void {
@@ -666,7 +677,6 @@ export class RoomEngine {
     if (this.street) disposeObject(this.street.group);
     this.envRT.dispose();
     this.pmrem.dispose();
-    this.composer.dispose();
     this.controls.dispose();
     this.renderer.dispose();
     if (el.parentNode) el.parentNode.removeChild(el);

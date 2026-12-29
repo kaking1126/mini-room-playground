@@ -74,7 +74,7 @@ function loadModelPrototype(id: string): Promise<THREE.Group> {
           const root = gltf.scene;
           root.traverse((obj) => {
             if (obj instanceof THREE.Mesh) {
-              obj.castShadow = true;
+              obj.castShadow = false;
               obj.receiveShadow = true;
               if (obj.material instanceof THREE.MeshStandardMaterial) {
                 obj.material.envMapIntensity = 0.85;
