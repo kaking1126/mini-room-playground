@@ -14,10 +14,12 @@ import type {
   PalettePreset,
   RoomBuildResult,
   TimeOfDay,
+  ViewMode,
   WeatherType,
 } from '../types';
 import { loadHDRI } from './assets';
 import { disposeObject } from './helpers';
+import { createStreetEnvironment, type StreetEnvironmentHandle } from './street';
 import { buildAmericanRoom } from './rooms/american';
 import { buildChineseRoom } from './rooms/chinese';
 import { buildEuropeanRoom } from './rooms/european';
@@ -34,11 +36,16 @@ export interface RoomEngineCallbacks {
   onHoverChange: (info: HoverInfo | null) => void;
   onFocusChange: (item: InteractiveItemMeta | null) => void;
   onItemStateChange: (states: Record<string, boolean>, cycles: Record<string, number>) => void;
+  onViewModeChange?: (mode: ViewMode) => void;
 }
 
+// Street view framing looking at the full 4-wall house & garden from across the road
+const STREET_POS = new THREE.Vector3(2.8, 3.8, 16.5);
+const STREET_TARGET = new THREE.Vector3(0.0, 1.85, 0.2);
+
 // Wider overview framing showcasing the full house roofline, indoor & outdoor sectors
-const OVERVIEW_POS = new THREE.Vector3(7.4, 7.6, 14.4);
-const OVERVIEW_TARGET = new THREE.Vector3(0.0, 1.35, 0.0);
+const OVERVIEW_POS = new THREE.Vector3(7.2, 7.4, 14.0);
+const OVERVIEW_TARGET = new THREE.Vector3(0.0, 1.3, 0.0);
 
 export class RoomEngine {
   private container: HTMLElement;
@@ -59,10 +66,12 @@ export class RoomEngine {
   private fillLight: THREE.DirectionalLight;
 
   private room: RoomBuildResult | null = null;
+  private street: StreetEnvironmentHandle;
   private currentStyle: HousingStyle = 'japanese';
   private timeOfDay: TimeOfDay = 'sunset';
   private weather: WeatherType = 'clear';
-  private backgroundPreset: BackgroundPreset = 'default';
+  private backgroundPreset: BackgroundPreset = 'street';
+  private viewMode: ViewMode = 'street';
   private palette: PalettePreset;
 
   private raycaster = new THREE.Raycaster();
@@ -103,7 +112,7 @@ export class RoomEngine {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
     this.camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
-    this.camera.position.copy(OVERVIEW_POS);
+    this.camera.position.copy(STREET_POS);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -142,8 +151,8 @@ export class RoomEngine {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
-    this.controls.target.copy(OVERVIEW_TARGET);
-    this.applyOverviewConstraints();
+    this.controls.target.copy(STREET_TARGET);
+    this.applyStreetConstraints();
 
     this.controls.addEventListener('start', () => {
       if (!this.focusedId) this.isTransitioning = false;
@@ -170,6 +179,9 @@ export class RoomEngine {
 
     this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.fillLight);
 
+    this.street = createStreetEnvironment();
+    this.scene.add(this.street.group);
+
     this.applyLighting();
     this.loadRoom(initialStyle, this.palette);
 
@@ -182,6 +194,15 @@ export class RoomEngine {
     el.addEventListener('pointerleave', this.handlePointerLeave);
 
     this.animate();
+  }
+
+  private applyStreetConstraints(): void {
+    this.controls.minPolarAngle = 0.25;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    this.controls.minAzimuthAngle = -0.95;
+    this.controls.maxAzimuthAngle = 0.95;
+    this.controls.minDistance = 6.0;
+    this.controls.maxDistance = 26.0;
   }
 
   private applyOverviewConstraints(): void {
@@ -232,6 +253,7 @@ export class RoomEngine {
 
     this.room = this.buildRoomByStyle(style, palette);
     this.room.setWindowBackdrop(this.timeOfDay, this.weather);
+    this.room.setViewMode?.(this.viewMode);
     this.roomScale = 0.92;
     this.room.root.scale.setScalar(this.roomScale);
     this.scene.add(this.room.root);
@@ -246,10 +268,41 @@ export class RoomEngine {
     this.callbacks.onItemsChanged(this.room.items.map((i) => i.meta));
     this.callbacks.onItemStateChange({ ...this.itemActive }, { ...this.itemCycle });
 
-    this.camGoalPos.copy(OVERVIEW_POS);
-    this.camGoalTarget.copy(OVERVIEW_TARGET);
-    this.applyOverviewConstraints();
+    if (this.viewMode === 'street') {
+      this.camGoalPos.copy(STREET_POS);
+      this.camGoalTarget.copy(STREET_TARGET);
+      this.applyStreetConstraints();
+    } else {
+      this.camGoalPos.copy(OVERVIEW_POS);
+      this.camGoalTarget.copy(OVERVIEW_TARGET);
+      this.applyOverviewConstraints();
+    }
     this.isTransitioning = true;
+  }
+
+  public setViewMode(mode: ViewMode): void {
+    this.viewMode = mode;
+    this.clearHoverHighlight();
+    this.hoveredId = null;
+    this.callbacks.onHoverChange(null);
+
+    if (mode === 'street') {
+      this.focusedId = null;
+      this.callbacks.onFocusChange(null);
+      this.room?.setViewMode?.('street');
+      this.camGoalPos.copy(STREET_POS);
+      this.camGoalTarget.copy(STREET_TARGET);
+      this.applyStreetConstraints();
+    } else {
+      this.room?.setViewMode?.('inside');
+      if (!this.focusedId) {
+        this.camGoalPos.copy(OVERVIEW_POS);
+        this.camGoalTarget.copy(OVERVIEW_TARGET);
+        this.applyOverviewConstraints();
+      }
+    }
+    this.isTransitioning = true;
+    this.callbacks.onViewModeChange?.(mode);
   }
 
   public setStyle(style: HousingStyle, palette?: PalettePreset): void {
@@ -326,6 +379,10 @@ export class RoomEngine {
     if (!this.room) return;
     const handle = this.room.items.find((i) => i.meta.id === itemId);
     if (!handle) return;
+
+    if (this.viewMode === 'street') {
+      this.setViewMode('inside');
+    }
 
     this.clearHoverHighlight();
     this.hoveredId = null;
@@ -417,7 +474,7 @@ export class RoomEngine {
   }
 
   private handlePointerMove = (e: PointerEvent): void => {
-    if (this.focusedId) return;
+    if (this.focusedId || this.viewMode === 'street') return;
     const hit = this.findItemUnderPointer(e.clientX, e.clientY);
     if (hit) {
       if (this.hoveredId !== hit.meta.id) {
@@ -449,6 +506,18 @@ export class RoomEngine {
     const dy = e.clientY - this.pointerDownPos.y;
     if (Math.hypot(dx, dy) > 6) return;
 
+    if (this.viewMode === 'street' && this.room) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObject(this.room.root, true);
+      if (hits.length > 0) {
+        this.setViewMode('inside');
+      }
+      return;
+    }
+
     const hit = this.findItemUnderPointer(e.clientX, e.clientY);
     if (hit) {
       this.focusItem(hit.meta.id);
@@ -479,6 +548,8 @@ export class RoomEngine {
 
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.getElapsedTime();
+
+    this.street.update(elapsed, this.timeOfDay);
 
     if (this.room) {
       if (this.roomScale < 0.999) {

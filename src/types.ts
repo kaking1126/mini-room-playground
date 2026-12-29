@@ -3,8 +3,9 @@ import type * as THREE from 'three';
 export type HousingStyle = 'japanese' | 'chinese' | 'european' | 'american';
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'rain' | 'snow';
-export type BackgroundPreset = 'default' | 'forest' | 'mountain' | 'lake';
+export type BackgroundPreset = 'street' | 'default' | 'forest' | 'mountain' | 'lake';
 export type AudioMode = 'off' | 'fireplace' | 'music';
+export type ViewMode = 'street' | 'inside';
 
 export interface PalettePreset {
   id: string;
@@ -67,6 +68,8 @@ export interface RoomBuildResult {
   items: InteractiveItemHandle[];
   applyPalette: (palette: PalettePreset) => void;
   setWindowBackdrop: (timeOfDay: TimeOfDay, weather: WeatherType) => void;
+  setViewMode?: (mode: ViewMode) => void;
+  exteriorHitObjects?: THREE.Object3D[];
   update: (dt: number, elapsed: number, timeOfDay: TimeOfDay, weather: WeatherType) => void;
   windowAnchor: {
     position: [number, number, number];

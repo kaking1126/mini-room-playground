@@ -104,7 +104,7 @@ export function attachModel(id: string, opts: PlaceModelOptions = {}): THREE.Gro
 
 /** Load a real HDRI environment map and convert via PMREMGenerator */
 export function loadHDRI(
-  name: TimeOfDay | 'forest' | 'mountain' | 'lake',
+  name: TimeOfDay | 'street' | 'forest' | 'mountain' | 'lake',
   pmrem: THREE.PMREMGenerator
 ): Promise<THREE.Texture> {
   if (!hdriCache.has(name)) {
@@ -128,7 +128,15 @@ export function loadHDRI(
 
 /** Create a photorealistic PBR material from a downloaded Poly Haven texture folder */
 export function createPolyHavenPBR(
-  id: 'wood_floor_deck' | 'herringbone_parquet' | 'red_brick_03' | 'concrete_floor_worn_001' | 'clay_plaster',
+  id:
+    | 'wood_floor_deck'
+    | 'herringbone_parquet'
+    | 'red_brick_03'
+    | 'concrete_floor_worn_001'
+    | 'clay_plaster'
+    | 'asphalt'
+    | 'roof_tiles'
+    | 'sidewalk',
   options: {
     repeatX?: number;
     repeatY?: number;

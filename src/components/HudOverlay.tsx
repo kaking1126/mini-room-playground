@@ -1,10 +1,13 @@
 import React from 'react';
 import {
   ArrowLeft,
+  Building2,
   CloudRain,
   CloudSnow,
   Compass,
+  DoorOpen,
   Flame,
+  Home,
   Image,
   Moon,
   Mountain,
@@ -29,6 +32,7 @@ import type {
   InteractiveItemMeta,
   PalettePreset,
   TimeOfDay,
+  ViewMode,
   WeatherType,
 } from '../types';
 
@@ -39,6 +43,7 @@ interface HudOverlayProps {
   weather: WeatherType;
   backgroundPreset: BackgroundPreset;
   audioMode: AudioMode;
+  viewMode: ViewMode;
   items: InteractiveItemMeta[];
   focusedItem: InteractiveItemMeta | null;
   hoverInfo: HoverInfo | null;
@@ -52,6 +57,7 @@ interface HudOverlayProps {
   onSelectWeather: (weather: WeatherType) => void;
   onSelectBackground: (bg: BackgroundPreset) => void;
   onSelectAudio: (mode: AudioMode) => void;
+  onSelectViewMode: (mode: ViewMode) => void;
   onFocusItem: (itemId: string) => void;
   onExitFocus: () => void;
   onToggleItem: (itemId: string) => void;
@@ -65,6 +71,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   weather,
   backgroundPreset,
   audioMode,
+  viewMode,
   items,
   focusedItem,
   hoverInfo,
@@ -78,6 +85,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectWeather,
   onSelectBackground,
   onSelectAudio,
+  onSelectViewMode,
   onFocusItem,
   onExitFocus,
   onToggleItem,
@@ -106,6 +114,26 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
 
           <div className="env-bar hud-interactive">
+            {/* View Mode: Street View / Inspect Inside */}
+            <div className="glass-panel seg-group" role="group" aria-label="View mode">
+              <button
+                className={`icon-btn ${viewMode === 'street' ? 'active' : ''}`}
+                onClick={() => onSelectViewMode('street')}
+                title="View full house from the street"
+              >
+                <Home size={14} />
+                <span>Street View</span>
+              </button>
+              <button
+                className={`icon-btn ${viewMode === 'inside' ? 'active' : ''}`}
+                onClick={() => onSelectViewMode('inside')}
+                title="Open house cutaway to inspect inside"
+              >
+                <DoorOpen size={14} />
+                <span>Inspect Inside</span>
+              </button>
+            </div>
+
             {/* Time of Day */}
             <div className="glass-panel seg-group" role="group" aria-label="Time of day">
               <button
@@ -161,6 +189,13 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
             {/* Real Nature Background Selector */}
             <div className="glass-panel seg-group" role="group" aria-label="Background view">
+              <button
+                className={`icon-btn ${backgroundPreset === 'street' ? 'active' : ''}`}
+                onClick={() => onSelectBackground('street')}
+                title="Neighborhood street view"
+              >
+                <Building2 size={14} />
+              </button>
               <button
                 className={`icon-btn ${backgroundPreset === 'default' ? 'active' : ''}`}
                 onClick={() => onSelectBackground('default')}
@@ -245,7 +280,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         <div className="hud-bottom">
           {!focusedItem && (
             <div className="glass-panel hint-pill">
-              Drag to orbit · Scroll to zoom · Click any item to inspect
+              {viewMode === 'street'
+                ? "Click the house or 'Inspect Inside' to explore interior · Drag to orbit street"
+                : 'Drag to orbit · Scroll to zoom · Click any item to inspect'}
             </div>
           )}
 

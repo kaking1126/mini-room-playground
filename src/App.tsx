@@ -10,6 +10,7 @@ import type {
   InteractiveItemMeta,
   PalettePreset,
   TimeOfDay,
+  ViewMode,
   WeatherType,
 } from './types';
 
@@ -22,8 +23,9 @@ export default function App() {
   const [palette, setPalette] = useState<PalettePreset>(getStyleMeta('japanese').palettes[0]);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('sunset');
   const [weather, setWeather] = useState<WeatherType>('clear');
-  const [backgroundPreset, setBackgroundPreset] = useState<BackgroundPreset>('default');
+  const [backgroundPreset, setBackgroundPreset] = useState<BackgroundPreset>('street');
   const [audioMode, setAudioMode] = useState<AudioMode>('off');
+  const [viewMode, setViewMode] = useState<ViewMode>('street');
   const [items, setItems] = useState<InteractiveItemMeta[]>([]);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [focusedItem, setFocusedItem] = useState<InteractiveItemMeta | null>(null);
@@ -41,6 +43,7 @@ export default function App() {
         setItemActive(states);
         setItemCycle(cycles);
       },
+      onViewModeChange: setViewMode,
     });
     engineRef.current = engine;
     return () => {
@@ -90,6 +93,11 @@ export default function App() {
     audioRef.current?.setMode(next);
   };
 
+  const handleSelectViewMode = (next: ViewMode) => {
+    setViewMode(next);
+    engineRef.current?.setViewMode(next);
+  };
+
   const bgPreset = TIME_PRESETS[timeOfDay];
 
   return (
@@ -110,6 +118,7 @@ export default function App() {
         weather={weather}
         backgroundPreset={backgroundPreset}
         audioMode={audioMode}
+        viewMode={viewMode}
         items={items}
         focusedItem={focusedItem}
         hoverInfo={hoverInfo}
@@ -123,6 +132,7 @@ export default function App() {
         onSelectWeather={handleSelectWeather}
         onSelectBackground={handleSelectBackground}
         onSelectAudio={handleSelectAudio}
+        onSelectViewMode={handleSelectViewMode}
         onFocusItem={(id) => engineRef.current?.focusItem(id)}
         onExitFocus={() => engineRef.current?.exitFocus()}
         onToggleItem={(id) => engineRef.current?.toggleItemActive(id)}

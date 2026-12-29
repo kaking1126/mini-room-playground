@@ -38,6 +38,7 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
   const baseMat = createWoodPBR(palette.base, 3, 2, 1, 0.65);
 
   const shell = createIndoorOutdoorShell({
+    style: 'european',
     indoorFloorMat: floorMat,
     outdoorFloorMat: terraceStone,
     wallBackMat,
@@ -47,6 +48,10 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
     outdoorBackHeight: 1.55,
   });
   root.add(shell.group);
+
+  // New Poly Haven mantel clock & brass vase accents
+  attachModel('mantel_clock_01', { targetHeight: 0.32, pos: [-2.65, 1.5, -2.3], parent: root });
+  attachModel('brass_vase_01', { targetHeight: 0.3, pos: [-0.92, 0.62, 1.05], parent: root });
 
   // Classic wainscoting molding & rug
   root.add(createBox(5.6, 0.08, 0.08, creamMat, INDOOR_CX, 1.05, -2.86));
@@ -509,6 +514,10 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
       baseMat.color.set(p.base);
     },
     setWindowBackdrop() {},
+    setViewMode(mode) {
+      shell.setExteriorVisible(mode === 'street');
+    },
+    exteriorHitObjects: [shell.exteriorGroup],
     update(_dt, elapsed, time, weather) {
       shell.outdoorWeather.update(elapsed, time, weather);
     },

@@ -35,6 +35,7 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
   const baseMat = createWoodPBR(palette.base, 3, 2, 1, 0.65);
 
   const shell = createIndoorOutdoorShell({
+    style: 'chinese',
     indoorFloorMat: floorMat,
     outdoorFloorMat: courtyardStone,
     wallBackMat,
@@ -48,6 +49,11 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
   // Indoor rug & carved trim
   root.add(createBox(3.4, 0.03, 2.7, rugMat, INDOOR_CX + 0.15, 0.015, 0.45));
   root.add(createBox(0.22, 3.6, 0.22, woodMat, -5.02, 1.8, -2.82));
+
+  // New Poly Haven Chinese cabinet, brass vase & wooden bowl
+  attachModel('chinese_cabinet', { targetHeight: 1.92, pos: [-4.55, 0, -2.35], rotY: 0, parent: root });
+  attachModel('brass_vase_01', { targetHeight: 0.36, pos: [-4.58, 0.85, -1.0], parent: root });
+  attachModel('wooden_bowl_01', { targetSpan: 0.28, pos: [-0.75, 0.48, 0.88], parent: root });
 
   // Decorative vermilion lattice railing along courtyard edge
   const railPostPositions = [PARTITION_X + 0.15, OUTDOOR_CX + 1.95];
@@ -566,6 +572,10 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
       baseMat.color.set(p.base);
     },
     setWindowBackdrop() {},
+    setViewMode(mode) {
+      shell.setExteriorVisible(mode === 'street');
+    },
+    exteriorHitObjects: [shell.exteriorGroup],
     update(_dt, elapsed, time, weather) {
       shell.outdoorWeather.update(elapsed, time, weather);
     },

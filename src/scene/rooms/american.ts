@@ -35,6 +35,7 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
   const rockMat = createStonePBR('#726f68', 1, 1);
 
   const shell = createIndoorOutdoorShell({
+    style: 'american',
     indoorFloorMat: floorMat,
     outdoorFloorMat: deckMat,
     wallBackMat,
@@ -44,6 +45,12 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
     outdoorBackHeight: 1.25,
   });
   root.add(shell.group);
+
+  // New Poly Haven fireplace mantel clock, vase, vintage radio & desk lamp
+  attachModel('mantel_clock_01', { targetHeight: 0.3, pos: [-2.95, 1.48, -2.3], parent: root });
+  attachModel('ceramic_vase_02', { targetHeight: 0.34, pos: [-2.22, 1.48, -2.3], parent: root });
+  attachModel('vintage_radio_transceiver', { targetSpan: 0.48, pos: [-0.15, 0.82, -1.55], rotY: -0.15, parent: root });
+  attachModel('desk_lamp_arm_01', { targetHeight: 0.56, pos: [-3.95, 0, -2.1], rotY: 0.6, parent: root });
 
   // Mid-century rug & sofa
   root.add(createBox(3.4, 0.03, 2.6, rugMat, INDOOR_CX + 0.15, 0.015, 0.55));
@@ -528,6 +535,10 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
       baseMat.color.set(p.base);
     },
     setWindowBackdrop() {},
+    setViewMode(mode) {
+      shell.setExteriorVisible(mode === 'street');
+    },
+    exteriorHitObjects: [shell.exteriorGroup],
     update(_dt, elapsed, time, weather) {
       shell.outdoorWeather.update(elapsed, time, weather);
     },

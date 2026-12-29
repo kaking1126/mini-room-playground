@@ -33,6 +33,7 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
   const rockMat = createStonePBR('#72726a', 1, 1);
 
   const shell = createIndoorOutdoorShell({
+    style: 'japanese',
     indoorFloorMat: floorMat,
     outdoorFloorMat: outdoorStoneMat,
     wallBackMat,
@@ -48,6 +49,11 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
   root.add(createBox(5.6, 0.1, 0.08, woodMat, INDOOR_CX, 2.65, -2.86));
   root.add(createBox(0.08, 0.1, 5.8, woodMat, -5.06, 2.65, 0));
   root.add(createRoundedBox(2.2, 0.14, 1.0, 0.02, woodMat, -3.9, 0.07, -2.38));
+
+  // New Poly Haven tokonoma & veranda accents
+  attachModel('wooden_bowl_01', { targetSpan: 0.32, pos: [-4.45, 0.14, -2.35], parent: root });
+  attachModel('ceramic_vase_02', { targetHeight: 0.42, pos: [-3.35, 0.14, -2.35], parent: root });
+  attachModel('Lantern_01', { targetHeight: 0.34, pos: [PARTITION_X + 0.58, 0.13, 2.15], parent: root });
 
   // Bamboo privacy fence along back of outdoor sector
   const bambooMat = new THREE.MeshStandardMaterial({ color: '#58784a', roughness: 0.62 });
@@ -611,6 +617,10 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
       baseMat.color.set(p.base);
     },
     setWindowBackdrop() {},
+    setViewMode(mode) {
+      shell.setExteriorVisible(mode === 'street');
+    },
+    exteriorHitObjects: [shell.exteriorGroup],
     update(_dt, elapsed, time, weather) {
       shell.outdoorWeather.update(elapsed, time, weather);
     },
