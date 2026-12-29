@@ -5,6 +5,11 @@ import type { HousingStyle, TimeOfDay, WeatherType } from '../types';
 import { attachModel, createPolyHavenPBR } from './assets';
 import { createBarkPBR, createStonePBR } from './pbr';
 import { createEmberBedMaterial, createFlameMaterial, createSteamMaterial } from './shaders';
+import {
+  createCountryFlagTexture,
+  createExteriorSignTexture,
+  createMailboxBadgeTexture,
+} from './textures';
 
 /** Combined indoor + outdoor cutaway diorama dimensions */
 export const INDOOR_W = 5.6;
@@ -603,8 +608,26 @@ export function createIndoorOutdoorShell(options: {
     );
     archTrim.position.set(doorCx, doorH - 0.08, zFront + 0.09);
     exteriorGroup.add(archTrim);
+
+    // Striped Parisian burgundy-and-cream bistro awning over Level 1 window
+    const awningGroup = new THREE.Group();
+    const stripeCount = 7;
+    const stripeW = (winW + 0.42) / stripeCount;
+    const burgMat = new THREE.MeshStandardMaterial({ color: '#7b1e26', roughness: 0.72 });
+    const creamAwMat = new THREE.MeshStandardMaterial({ color: '#f2ead9', roughness: 0.74 });
+    for (let s = 0; s < stripeCount; s++) {
+      const sx = -(winW + 0.42) / 2 + (s + 0.5) * stripeW;
+      const mat = s % 2 === 0 ? burgMat : creamAwMat;
+      const panel = createBox(stripeW, 0.045, 0.62, mat, sx, 0, 0.28);
+      panel.rotation.x = 0.44;
+      awningGroup.add(panel);
+      // Scalloped front valance flap
+      awningGroup.add(createBox(stripeW - 0.01, 0.14, 0.035, mat, sx, -0.18, 0.55));
+    }
+    awningGroup.position.set(winCx, winCy + winH / 2 + 0.16, zFront + 0.08);
+    exteriorGroup.add(awningGroup);
   } else if (style === 'england') {
-    // Georgian white/cream window lintels & sills
+    // Georgian white/cream window lintels, sills & 6-pane muntin bars
     const georgianMat = new THREE.MeshStandardMaterial({ color: '#f2ede3', roughness: 0.65 });
     [
       [winCx, winCy, winW, winH],
@@ -613,7 +636,21 @@ export function createIndoorOutdoorShell(options: {
     ].forEach(([wx, wy, ww, wh]) => {
       exteriorGroup.add(createBox(ww + 0.26, 0.14, 0.16, georgianMat, wx, wy + wh / 2 + 0.08, zFront + 0.08));
       exteriorGroup.add(createBox(ww + 0.24, 0.11, 0.2, georgianMat, wx, wy - wh / 2 - 0.05, zFront + 0.1));
+      // 6-pane Georgian white muntins
+      for (const ox of [-ww * 0.22, ww * 0.22]) {
+        exteriorGroup.add(createBox(0.032, wh - 0.08, 0.055, georgianMat, wx + ox, wy, zFront + 0.03));
+      }
+      exteriorGroup.add(createBox(ww - 0.08, 0.032, 0.055, georgianMat, wx, wy + wh * 0.16, zFront + 0.03));
+      exteriorGroup.add(createBox(ww - 0.08, 0.032, 0.055, georgianMat, wx, wy - wh * 0.16, zFront + 0.03));
     });
+    // Cream limestone corner quoins framing left & right facade edges
+    const quoinMat = new THREE.MeshStandardMaterial({ color: '#e6dfd1', roughness: 0.72 });
+    for (let q = 0; q < 10; q++) {
+      const qy = 0.36 + q * 0.62;
+      const qw = q % 2 === 0 ? 0.36 : 0.24;
+      exteriorGroup.add(createBox(qw, 0.34, 0.1, quoinMat, xLeft + qw / 2 + 0.04, qy, zFront + 0.09));
+      exteriorGroup.add(createBox(qw, 0.34, 0.1, quoinMat, xRight - qw / 2 - 0.04, qy, zFront + 0.09));
+    }
     // Brass door knocker & fanlight transom accent above deep British racing green door
     const brassMat = new THREE.MeshStandardMaterial({ color: '#d8ab4e', metalness: 0.88, roughness: 0.24 });
     const knocker = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.014, 8, 16), brassMat);
@@ -661,6 +698,21 @@ export function createIndoorOutdoorShell(options: {
     addBrace(INDOOR_CX - 0.35, LEVEL2_Y + 0.22, INDOOR_CX + 0.35, TOTAL_H - 0.2);
     addBrace(INDOOR_CX + 0.35, LEVEL2_Y + 0.22, INDOOR_CX - 0.35, TOTAL_H - 0.2);
 
+    // Bavarian blue-and-white lozenge crest shield above front door lintel
+    const crestTex = createExteriorSignTexture('germany-crest');
+    const crest = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.52),
+      new THREE.MeshStandardMaterial({
+        map: crestTex,
+        roughness: 0.55,
+        emissiveMap: crestTex,
+        emissive: '#ffffff',
+        emissiveIntensity: 0.16,
+      })
+    );
+    crest.position.set(doorCx, doorH + 0.62, zFront + 0.19);
+    exteriorGroup.add(crest);
+
     // Wooden window flower boxes with green foliage & red blooms under BOTH Level 2 windows
     const boxWoodMat = new THREE.MeshStandardMaterial({ color: '#5c3d26', roughness: 0.72 });
     const leafMat = new THREE.MeshStandardMaterial({ color: '#3b6e3c', roughness: 0.8 });
@@ -678,11 +730,26 @@ export function createIndoorOutdoorShell(options: {
       }
     });
   } else if (style === 'korea') {
-    // Flared warm wooden cheoma eave beams & stone lower facade plinth
+    // Flared warm wooden cheoma eave beams, dancheong painted frieze & stone lower facade plinth
     const cheomaMat = new THREE.MeshStandardMaterial({ color: '#6b4528', roughness: 0.6 });
     const plinthMat = createStonePBR('#7d7b74', 2, 1);
     const latticeMat = new THREE.MeshStandardMaterial({ color: '#8c5e35', roughness: 0.58 });
+    const tealMat = new THREE.MeshStandardMaterial({ color: '#2c7a6b', roughness: 0.55 });
+    const vermilionMat = new THREE.MeshStandardMaterial({ color: '#c44132', roughness: 0.55 });
     exteriorGroup.add(createBox(roofOverhangW + 0.42, 0.13, 0.16, cheomaMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.66));
+    // Vibrant alternating dancheong under-eave bracket band (upper roof & mid eave)
+    for (let i = 0; i < 12; i++) {
+      const dx = xLeft + 0.35 + i * ((INDOOR_W - 0.3) / 11);
+      const dm = i % 2 === 0 ? tealMat : vermilionMat;
+      exteriorGroup.add(createBox(0.32, 0.14, 0.12, dm, dx, TOTAL_H - 0.06, zFront + 0.12));
+      exteriorGroup.add(createBox(0.28, 0.11, 0.1, dm, dx, LEVEL2_Y - 0.1, zFront + 0.12));
+    }
+    // Flared upturned roof corner tips
+    [-1, 1].forEach((side) => {
+      const tip = createBox(0.58, 0.12, 0.22, cheomaMat, INDOOR_CX - 0.15 + side * (roofOverhangW / 2 + 0.14), TOTAL_H + 0.18, halfD + 0.64);
+      tip.rotation.z = side * 0.34;
+      exteriorGroup.add(tip);
+    });
     exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.1, 0.58, 0.12, plinthMat, INDOOR_CX - WALL_T / 2, 0.29, zFront + 0.08));
     // Hanok wooden lattice window mullions
     [
@@ -698,10 +765,35 @@ export function createIndoorOutdoorShell(options: {
       }
     });
   } else if (style === 'taiwan') {
-    // Curved red-tile eave beam, ochre/red-brick trim & pair of glowing red Jiufen lanterns flanking the door
+    // Curved red-tile eave beam, swallowtail ridge tips, ochre/red-brick trim & glowing Jiufen lanterns
     const brickTrimMat = new THREE.MeshStandardMaterial({ color: '#9e4736', roughness: 0.72 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#d8ab4e', metalness: 0.65, roughness: 0.38 });
     exteriorGroup.add(createBox(roofOverhangW + 0.34, 0.12, 0.14, brickTrimMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.66));
     exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.1, 0.48, 0.1, brickTrimMat, INDOOR_CX - WALL_T / 2, 0.24, zFront + 0.07));
+    // Swallowtail upturned roof ridge ends
+    [-1, 1].forEach((side) => {
+      const wing = createBox(0.62, 0.11, 0.18, roofMat, INDOOR_CX - 0.15 + side * (roofOverhangW / 2 + 0.16), TOTAL_H + 1.54, -0.08);
+      wing.rotation.z = side * 0.46;
+      const tip = createBox(0.28, 0.07, 0.14, goldMat, INDOOR_CX - 0.15 + side * (roofOverhangW / 2 + 0.42), TOTAL_H + 1.72, -0.08);
+      tip.rotation.z = side * 0.52;
+      exteriorGroup.add(wing, tip);
+    });
+    // Vertical glowing Jiufen tea-house hanging signboard beside Level 2
+    const signTex = createExteriorSignTexture('taiwan-sign');
+    const signMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      roughness: 0.5,
+      emissiveMap: signTex,
+      emissive: '#ffcf88',
+      emissiveIntensity: 0.34,
+    });
+    const bracketMat = new THREE.MeshStandardMaterial({ color: '#2b2420', roughness: 0.55, metalness: 0.6 });
+    const sx = xRight - 0.18;
+    exteriorGroup.add(createBox(0.06, 0.06, 0.68, bracketMat, sx, LEVEL2_Y + 2.38, zFront + 0.34));
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.58, 0.56), signMat);
+    signBoard.position.set(sx, LEVEL2_Y + 1.56, zFront + 0.62);
+    exteriorGroup.add(signBoard);
+
     const lanternGlowMat = new THREE.MeshStandardMaterial({
       color: '#d92c23',
       emissive: '#ff4928',
@@ -720,15 +812,111 @@ export function createIndoorOutdoorShell(options: {
       exteriorGroup.add(lantern);
       exteriorGroup.add(createBox(0.04, 0.18, 0.04, tasselMat, lx, doorH - 0.28, lz));
     });
-  } else if (style === 'japan' || style === 'china') {
-    const eaveAccentMat = new THREE.MeshStandardMaterial({
-      color: style === 'china' ? '#a62f25' : '#5e412c',
-      roughness: 0.55,
+  } else if (style === 'japan') {
+    const cedarMat = new THREE.MeshStandardMaterial({ color: '#5e412c', roughness: 0.58 });
+    exteriorGroup.add(createBox(roofOverhangW + 0.28, 0.12, 0.14, cedarMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.64));
+    // Hanging indigo 3-panel Noren split doorway curtain under front canopy
+    const norenTex = createExteriorSignTexture('japan-noren');
+    const noren = new THREE.Mesh(
+      new THREE.PlaneGeometry(doorW + 0.18, 0.64),
+      new THREE.MeshStandardMaterial({
+        map: norenTex,
+        side: THREE.DoubleSide,
+        roughness: 0.85,
+        emissiveMap: norenTex,
+        emissive: '#ffffff',
+        emissiveIntensity: 0.18,
+      })
+    );
+    noren.position.set(doorCx, doorH - 0.16, halfD + WALL_T + 0.58);
+    exteriorGroup.add(noren);
+    // Machiya vertical wooden koushi slatted lattice bars across Level 1 front window
+    const koushiCount = 7;
+    for (let k = 0; k < koushiCount; k++) {
+      const kx = winCx - winW / 2 + 0.14 + k * ((winW - 0.28) / (koushiCount - 1));
+      exteriorGroup.add(createBox(0.042, winH - 0.06, 0.06, cedarMat, kx, winCy, zFront + 0.08));
+    }
+  } else if (style === 'china') {
+    const vermilionMat = new THREE.MeshStandardMaterial({ color: '#a62f25', roughness: 0.52 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#e6c25b', metalness: 0.72, roughness: 0.34 });
+    exteriorGroup.add(createBox(roofOverhangW + 0.28, 0.12, 0.14, vermilionMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.64));
+    // Upturned pagoda corner wings on top roof & mid-level eave
+    [-1, 1].forEach((side) => {
+      const topWing = createBox(0.72, 0.12, 0.28, vermilionMat, INDOOR_CX - 0.15 + side * (roofOverhangW / 2 + 0.18), TOTAL_H + 0.24, halfD + 0.66);
+      topWing.rotation.z = side * 0.42;
+      const midWing = createBox(0.56, 0.1, 0.24, vermilionMat, INDOOR_CX - 0.1 + side * ((INDOOR_W + 0.72) / 2 + 0.12), LEVEL2_Y + 0.14, halfD + WALL_T + 0.68);
+      midWing.rotation.z = side * 0.36;
+      exteriorGroup.add(topWing, midWing);
     });
-    exteriorGroup.add(createBox(roofOverhangW + 0.28, 0.12, 0.14, eaveAccentMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.64));
+    // Vermilion front facade pillars
+    [xLeft + 0.18, xRight - 0.18].forEach((px) => {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, TOTAL_H - 0.1, 12), vermilionMat);
+      pillar.position.set(px, TOTAL_H / 2, zFront + 0.14);
+      exteriorGroup.add(pillar);
+    });
+    // Imperial crimson & gold 福 plaque centered above front door
+    const plaqueTex = createExteriorSignTexture('china-plaque');
+    const plaque = new THREE.Mesh(
+      new THREE.BoxGeometry(1.16, 0.56, 0.08),
+      new THREE.MeshStandardMaterial({
+        map: plaqueTex,
+        roughness: 0.45,
+        emissiveMap: plaqueTex,
+        emissive: '#ffd26b',
+        emissiveIntensity: 0.24,
+      })
+    );
+    plaque.position.set(doorCx, doorH + 0.56, zFront + 0.16);
+    exteriorGroup.add(plaque);
+    exteriorGroup.add(createBox(1.22, 0.05, 0.1, goldMat, doorCx, doorH + 0.86, zFront + 0.16));
   } else if (style === 'america') {
-    exteriorGroup.add(createBox(0.14, doorH + 0.34, 0.14, options.trimMat, doorCx - doorW / 2 - 0.26, (doorH + 0.34) / 2, halfD + WALL_T + 0.62));
-    exteriorGroup.add(createBox(0.14, doorH + 0.34, 0.14, options.trimMat, doorCx + doorW / 2 + 0.26, (doorH + 0.34) / 2, halfD + WALL_T + 0.62));
+    const whiteTrimMat = new THREE.MeshStandardMaterial({ color: '#f2eee6', roughness: 0.64 });
+    // Full-height timber porch posts framing entry
+    exteriorGroup.add(createBox(0.16, doorH + 0.34, 0.16, whiteTrimMat, doorCx - doorW / 2 - 0.26, (doorH + 0.34) / 2, halfD + WALL_T + 0.62));
+    exteriorGroup.add(createBox(0.16, doorH + 0.34, 0.16, whiteTrimMat, doorCx + doorW / 2 + 0.26, (doorH + 0.34) / 2, halfD + WALL_T + 0.62));
+    // Craftsman/Colonial white horizontal clapboard siding accent strips across front facade
+    for (let s = 0; s < 5; s++) {
+      const sy = 0.55 + s * 0.62;
+      exteriorGroup.add(createBox(INDOOR_W + 0.12, 0.045, 0.06, whiteTrimMat, INDOOR_CX - WALL_T / 2, sy, zFront + 0.09));
+    }
+    for (let s = 0; s < 4; s++) {
+      const sy = LEVEL2_Y + 0.48 + s * 0.68;
+      exteriorGroup.add(createBox(INDOOR_W + 0.12, 0.045, 0.06, whiteTrimMat, INDOOR_CX - WALL_T / 2, sy, zFront + 0.09));
+    }
+    // White front porch railings flanking the entry steps
+    const porchRailY = 0.86;
+    const porchZ = halfD + WALL_T + 0.62;
+    const rLen = 1.95;
+    const rStartX = doorCx + doorW / 2 + 0.34;
+    exteriorGroup.add(createBox(rLen, 0.07, 0.08, whiteTrimMat, rStartX + rLen / 2, porchRailY, porchZ));
+    exteriorGroup.add(createBox(rLen, 0.06, 0.07, whiteTrimMat, rStartX + rLen / 2, 0.18, porchZ));
+    for (let b = 0; b < 8; b++) {
+      exteriorGroup.add(createBox(0.045, porchRailY - 0.18, 0.045, whiteTrimMat, rStartX + 0.12 + b * ((rLen - 0.24) / 7), (porchRailY + 0.18) / 2, porchZ));
+    }
+    // Golden 5-point barn star emblem centered on front facade upper frieze
+    const starShape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 0.32 : 0.13;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const sx = Math.cos(a) * r;
+      const sy = Math.sin(a) * r;
+      if (i === 0) starShape.moveTo(sx, sy);
+      else starShape.lineTo(sx, sy);
+    }
+    starShape.closePath();
+    const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.06, bevelEnabled: false });
+    const barnStar = new THREE.Mesh(
+      starGeo,
+      new THREE.MeshStandardMaterial({
+        color: '#d9a441',
+        metalness: 0.78,
+        roughness: 0.3,
+        emissive: '#a6741f',
+        emissiveIntensity: 0.22,
+      })
+    );
+    barnStar.position.set(INDOOR_CX, TOTAL_H - 0.56, zFront + 0.14);
+    exteriorGroup.add(barnStar);
   }
 
   // Front outdoor street-facing garden fence & gate framing the yard from the street
@@ -737,18 +925,76 @@ export function createIndoorOutdoorShell(options: {
   const gateW = 1.25;
   const fZ = halfD + 0.08;
   const leftFenceW = Math.max(0.2, gateX - gateW / 2 - PARTITION_X);
-  exteriorGroup.add(createBox(leftFenceW, fenceH, 0.16, options.wallBackMat, PARTITION_X + leftFenceW / 2, fenceH / 2 - 0.05, fZ));
   const rightFenceX1 = gateX + gateW / 2;
   const rightFenceW = Math.max(0.2, TOTAL_W / 2 - rightFenceX1);
-  exteriorGroup.add(createBox(rightFenceW, fenceH, 0.16, options.wallBackMat, rightFenceX1 + rightFenceW / 2, fenceH / 2 - 0.05, fZ));
+
+  if (style === 'america') {
+    // Classic American white picket garden fence
+    const picketMat = new THREE.MeshStandardMaterial({ color: '#f5f2eb', roughness: 0.65 });
+    const addPicketRun = (startX: number, width: number) => {
+      exteriorGroup.add(createBox(width, 0.07, 0.06, picketMat, startX + width / 2, 0.32, fZ));
+      exteriorGroup.add(createBox(width, 0.07, 0.06, picketMat, startX + width / 2, 0.78, fZ));
+      const count = Math.max(2, Math.floor(width / 0.22));
+      for (let i = 0; i < count; i++) {
+        const px = startX + 0.08 + i * ((width - 0.16) / Math.max(1, count - 1));
+        exteriorGroup.add(createBox(0.09, 0.96, 0.04, picketMat, px, 0.44, fZ + 0.02));
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 4), picketMat);
+        tip.rotation.y = Math.PI / 4;
+        tip.position.set(px, 0.98, fZ + 0.02);
+        exteriorGroup.add(tip);
+      }
+    };
+    addPicketRun(PARTITION_X + 0.08, leftFenceW - 0.08);
+    addPicketRun(rightFenceX1, rightFenceW - 0.08);
+  } else {
+    exteriorGroup.add(createBox(leftFenceW, fenceH, 0.16, options.wallBackMat, PARTITION_X + leftFenceW / 2, fenceH / 2 - 0.05, fZ));
+    exteriorGroup.add(createBox(rightFenceW, fenceH, 0.16, options.wallBackMat, rightFenceX1 + rightFenceW / 2, fenceH / 2 - 0.05, fZ));
+  }
   exteriorGroup.add(createBox(0.24, fenceH + 0.38, 0.24, options.trimMat, gateX - gateW / 2 - 0.08, (fenceH + 0.38) / 2 - 0.05, fZ));
   exteriorGroup.add(createBox(0.24, fenceH + 0.38, 0.24, options.trimMat, gateX + gateW / 2 + 0.08, (fenceH + 0.38) / 2 - 0.05, fZ));
 
+  // Style-specific courtyard gate rooflets / lintels for instant Street View recognition
+  if (style === 'japan') {
+    const toriiMat = new THREE.MeshStandardMaterial({ color: '#5e412c', roughness: 0.58 });
+    exteriorGroup.add(createBox(gateW + 0.92, 0.14, 0.28, toriiMat, gateX, fenceH + 0.46, fZ));
+    exteriorGroup.add(createBox(gateW + 0.64, 0.09, 0.16, toriiMat, gateX, fenceH + 0.26, fZ));
+  } else if (style === 'china') {
+    const redGateMat = new THREE.MeshStandardMaterial({ color: '#a62f25', roughness: 0.52 });
+    const gateRoof = createBox(gateW + 1.05, 0.14, 0.62, redGateMat, gateX, fenceH + 0.48, fZ);
+    exteriorGroup.add(gateRoof);
+    exteriorGroup.add(createBox(gateW + 0.85, 0.08, 0.24, roofMat, gateX, fenceH + 0.6, fZ));
+  } else if (style === 'korea') {
+    const giwaMat = new THREE.MeshStandardMaterial({ color: '#3e434d', roughness: 0.72 });
+    exteriorGroup.add(createBox(gateW + 0.96, 0.14, 0.58, giwaMat, gateX, fenceH + 0.48, fZ));
+    [-1, 1].forEach((side) => {
+      const cap = createBox(0.32, 0.08, 0.54, giwaMat, gateX + side * (gateW / 2 + 0.52), fenceH + 0.54, fZ);
+      cap.rotation.z = side * 0.28;
+      exteriorGroup.add(cap);
+    });
+  }
+
   group.add(exteriorGroup);
 
-  // Weather system spanning the entire outdoor sector
-  const outdoorWeather = createOutdoorWeather(OUTDOOR_CX, OUTDOOR_W, DIORAMA_D);
-  group.add(outdoorWeather.group);
+  // === Country Flagpole & Waving Flag + Country-Authentic Mailbox (always visible outside front yard) ===
+  const countryFlag = createCountryFlag(style);
+  countryFlag.group.position.set(PARTITION_X + 0.45, -0.02, halfD + 0.24);
+  group.add(countryFlag.group);
+
+  const countryMailbox = createCountryMailbox(style);
+  countryMailbox.position.set(doorCx - doorW / 2 - 0.62, -0.02, halfD + 0.44);
+  group.add(countryMailbox);
+
+  // Weather system spanning the entire outdoor sector + gentle flag wave animation
+  const baseWeather = createOutdoorWeather(OUTDOOR_CX, OUTDOOR_W, DIORAMA_D);
+  group.add(baseWeather.group);
+
+  const outdoorWeather: OutdoorWeatherHandle = {
+    group: baseWeather.group,
+    update(elapsed: number, timeOfDay: TimeOfDay, weather: WeatherType) {
+      baseWeather.update(elapsed, timeOfDay, weather);
+      countryFlag.update(elapsed);
+    },
+  };
 
   return {
     group,
@@ -758,6 +1004,235 @@ export function createIndoorOutdoorShell(options: {
       exteriorGroup.visible = visible;
     },
   };
+}
+
+/** 3-segment hinged country flagpole + waving flag with zero vertex re-uploads */
+function createCountryFlag(style: HousingStyle): { group: THREE.Group; update: (elapsed: number) => void } {
+  const group = new THREE.Group();
+  group.name = `flag_${style}`;
+
+  const baseMat = new THREE.MeshStandardMaterial({ color: '#8f8b82', roughness: 0.78 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: '#d0d5db', metalness: 0.78, roughness: 0.28 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#e2b64d', metalness: 0.88, roughness: 0.22 });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.18, 10), baseMat);
+  base.position.y = 0.09;
+  group.add(base);
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 3.65, 10), poleMat);
+  pole.position.y = 1.825;
+  pole.castShadow = true;
+  group.add(pole);
+
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), goldMat);
+  finial.position.y = 3.7;
+  group.add(finial);
+
+  const flagTex = createCountryFlagTexture(style);
+  const flagMat = new THREE.MeshStandardMaterial({
+    map: flagTex,
+    side: THREE.DoubleSide,
+    roughness: 0.78,
+    emissiveMap: flagTex,
+    emissive: '#ffffff',
+    emissiveIntensity: 0.24,
+  });
+
+  const totalW = 1.18;
+  const flagH = 0.78;
+  const segW = totalW / 3;
+
+  const makeSegment = (index: number): THREE.Mesh => {
+    const geo = new THREE.PlaneGeometry(segW, flagH, 1, 1);
+    geo.translate(segW / 2, 0, 0);
+    const uv = geo.attributes.uv;
+    const u0 = index / 3;
+    const u1 = (index + 1) / 3;
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i);
+      uv.setX(i, u0 + u * (u1 - u0));
+    }
+    uv.needsUpdate = true;
+    const mesh = new THREE.Mesh(geo, flagMat);
+    mesh.castShadow = false;
+    return mesh;
+  };
+
+  const seg0 = makeSegment(0);
+  seg0.position.set(0.03, 3.22, 0);
+  const seg1 = makeSegment(1);
+  seg1.position.set(segW, 0, 0);
+  const seg2 = makeSegment(2);
+  seg2.position.set(segW, 0, 0);
+
+  seg0.add(seg1);
+  seg1.add(seg2);
+  group.add(seg0);
+
+  const phaseOffset =
+    { japan: 0, china: 1.1, korea: 2.2, taiwan: 3.3, france: 4.1, england: 5.0, germany: 0.7, america: 2.8 }[style];
+
+  return {
+    group,
+    update(elapsed: number) {
+      const t = elapsed * 2.4 + phaseOffset;
+      seg0.rotation.y = Math.sin(t) * 0.14;
+      seg1.rotation.y = Math.sin(t - 0.9) * 0.22;
+      seg2.rotation.y = Math.sin(t - 1.8) * 0.28;
+    },
+  };
+}
+
+/** Custom-sculpted country-authentic mailbox with procedural national postal emblem */
+function createCountryMailbox(style: HousingStyle): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `mailbox_${style}`;
+
+  const badgeTex = createMailboxBadgeTexture(style);
+  const badgeMat = new THREE.MeshStandardMaterial({
+    map: badgeTex,
+    roughness: 0.45,
+    emissiveMap: badgeTex,
+    emissive: '#ffffff',
+    emissiveIntensity: 0.18,
+  });
+  const darkIronMat = new THREE.MeshStandardMaterial({ color: '#26292e', metalness: 0.65, roughness: 0.42 });
+  const slotMat = new THREE.MeshStandardMaterial({ color: '#111214', roughness: 0.85 });
+
+  const addBadge = (w: number, h: number, x: number, y: number, z: number) => {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), badgeMat);
+    plane.position.set(x, y, z);
+    group.add(plane);
+  };
+
+  switch (style) {
+    case 'japan': {
+      const redMat = new THREE.MeshStandardMaterial({ color: '#d62828', roughness: 0.36, metalness: 0.2 });
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.1, 10), darkIronMat);
+      plinth.position.y = 0.05;
+      const post = createBox(0.14, 0.56, 0.14, redMat, 0, 0.36, 0);
+      const body = createBox(0.38, 0.54, 0.32, redMat, 0, 0.88, 0);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.4, 12), redMat);
+      cap.rotation.z = Math.PI / 2;
+      cap.scale.set(0.65, 1, 0.86);
+      cap.position.set(0, 1.15, 0);
+      // Dual front mail slots
+      const slotL = createBox(0.12, 0.04, 0.02, slotMat, -0.09, 1.02, 0.165);
+      const slotR = createBox(0.12, 0.04, 0.02, slotMat, 0.09, 1.02, 0.165);
+      group.add(plinth, post, body, cap, slotL, slotR);
+      addBadge(0.26, 0.26, 0, 0.8, 0.166);
+      break;
+    }
+    case 'china': {
+      const greenMat = new THREE.MeshStandardMaterial({ color: '#1b7a46', roughness: 0.38, metalness: 0.22 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: '#e6c25b', metalness: 0.78, roughness: 0.32 });
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.12, 12), darkIronMat);
+      plinth.position.y = 0.06;
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.98, 14), greenMat);
+      pillar.position.y = 0.61;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.05, 14), goldMat);
+      collar.position.y = 1.1;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), greenMat);
+      dome.position.y = 1.12;
+      const slot = createBox(0.18, 0.045, 0.04, slotMat, 0, 0.96, 0.19);
+      group.add(plinth, pillar, collar, dome, slot);
+      addBadge(0.24, 0.24, 0, 0.72, 0.212);
+      break;
+    }
+    case 'korea': {
+      const redMat = new THREE.MeshStandardMaterial({ color: '#d92b2b', roughness: 0.36, metalness: 0.2 });
+      const post = createBox(0.08, 0.62, 0.08, darkIronMat, 0, 0.31, 0);
+      const body = createBox(0.32, 0.56, 0.24, redMat, 0, 0.86, 0);
+      const hood = createBox(0.36, 0.055, 0.32, redMat, 0, 1.15, 0.04);
+      hood.rotation.x = 0.22;
+      const slot = createBox(0.2, 0.042, 0.02, slotMat, 0, 1.0, 0.125);
+      group.add(post, body, hood, slot);
+      addBadge(0.24, 0.24, 0, 0.78, 0.126);
+      break;
+    }
+    case 'taiwan': {
+      // Iconic side-by-side Chunghwa Post twin green & red boxes!
+      const greenMat = new THREE.MeshStandardMaterial({ color: '#1f8a4c', roughness: 0.36, metalness: 0.2 });
+      const redMat = new THREE.MeshStandardMaterial({ color: '#d63329', roughness: 0.36, metalness: 0.2 });
+      const baseBar = createBox(0.56, 0.06, 0.26, darkIronMat, 0, 0.03, 0);
+      [-0.17, 0.17].forEach((ox, idx) => {
+        const mat = idx === 0 ? greenMat : redMat;
+        group.add(createBox(0.06, 0.56, 0.06, darkIronMat, ox, 0.31, 0));
+        group.add(createBox(0.26, 0.48, 0.24, mat, ox, 0.82, 0));
+        const cap = createBox(0.29, 0.05, 0.3, mat, ox, 1.08, 0.02);
+        cap.rotation.x = 0.2;
+        group.add(cap);
+        group.add(createBox(0.16, 0.035, 0.02, slotMat, ox, 0.96, 0.125));
+        addBadge(0.2, 0.2, ox, 0.76, 0.126);
+      });
+      group.add(baseBar);
+      break;
+    }
+    case 'france': {
+      const yellowMat = new THREE.MeshStandardMaterial({ color: '#f2c522', roughness: 0.34, metalness: 0.18 });
+      const navyMat = new THREE.MeshStandardMaterial({ color: '#002654', roughness: 0.45 });
+      const plinth = createBox(0.42, 0.08, 0.34, darkIronMat, 0, 0.04, 0);
+      const stand = createBox(0.28, 0.48, 0.24, yellowMat, 0, 0.32, 0);
+      const body = createBox(0.4, 0.62, 0.32, yellowMat, 0, 0.84, 0);
+      const visor = createBox(0.44, 0.06, 0.38, yellowMat, 0, 1.15, 0.04);
+      visor.rotation.x = 0.14;
+      const slot = createBox(0.26, 0.048, 0.02, navyMat, 0, 1.01, 0.165);
+      group.add(plinth, stand, body, visor, slot);
+      addBadge(0.28, 0.28, 0, 0.76, 0.166);
+      break;
+    }
+    case 'england': {
+      // Iconic Royal Mail crimson cast-iron pillar box
+      const redMat = new THREE.MeshStandardMaterial({ color: '#c8102e', roughness: 0.35, metalness: 0.25 });
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.18, 8), darkIronMat);
+      plinth.position.y = 0.09;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.94, 14), redMat);
+      body.position.y = 0.65;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.24, 0.07, 14), redMat);
+      rim.position.y = 1.14;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), redMat);
+      dome.scale.set(1, 0.65, 1);
+      dome.position.y = 1.16;
+      const slot = createBox(0.18, 0.045, 0.05, slotMat, 0, 0.98, 0.195);
+      group.add(plinth, body, rim, dome, slot);
+      addBadge(0.22, 0.22, 0, 0.72, 0.218);
+      break;
+    }
+    case 'germany': {
+      const yellowMat = new THREE.MeshStandardMaterial({ color: '#f7c911', roughness: 0.34, metalness: 0.18 });
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.044, 0.74, 10), darkIronMat);
+      post.position.y = 0.37;
+      const body = createBox(0.4, 0.48, 0.28, yellowMat, 0, 0.9, 0);
+      const roof = createBox(0.45, 0.055, 0.36, yellowMat, 0, 1.15, 0.04);
+      roof.rotation.x = 0.2;
+      const slot = createBox(0.26, 0.04, 0.02, slotMat, 0, 1.04, 0.145);
+      group.add(post, body, roof, slot);
+      addBadge(0.26, 0.26, 0, 0.84, 0.146);
+      break;
+    }
+    case 'america': {
+      // Iconic US curbside rural tunnel-top mailbox on white wood post + red signal flag
+      const whitePostMat = new THREE.MeshStandardMaterial({ color: '#f2eee6', roughness: 0.62 });
+      const metalMat = new THREE.MeshStandardMaterial({ color: '#adb6bf', metalness: 0.78, roughness: 0.3 });
+      const redFlagMat = new THREE.MeshStandardMaterial({ color: '#d62828', roughness: 0.4 });
+      const post = createBox(0.095, 1.0, 0.095, whitePostMat, 0, 0.5, 0);
+      const arm = createBox(0.11, 0.08, 0.44, whitePostMat, 0, 0.94, 0.12);
+      const brace = createBox(0.06, 0.28, 0.06, whitePostMat, 0, 0.8, 0.14);
+      brace.rotation.x = 0.72;
+      const baseBox = createBox(0.24, 0.16, 0.48, metalMat, 0, 1.05, 0.12);
+      const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.48, 12), metalMat);
+      tunnel.rotation.x = Math.PI / 2;
+      tunnel.position.set(0, 1.13, 0.12);
+      // Red flip-up signal flag on right side
+      const flagStem = createBox(0.02, 0.22, 0.025, redFlagMat, 0.135, 1.18, 0.04);
+      const flagTip = createBox(0.025, 0.08, 0.11, redFlagMat, 0.135, 1.28, 0.09);
+      group.add(post, arm, brace, baseBox, tunnel, flagStem, flagTip);
+      addBadge(0.2, 0.18, 0, 1.09, 0.365);
+      break;
+    }
+  }
+
+  return group;
 }
 
 /** Live outdoor Rain / Snow falling across the whole outdoor garden sector */

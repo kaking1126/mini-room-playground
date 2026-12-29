@@ -956,3 +956,452 @@ export function createCulturalPaintingTexture(
 
   return finalizeTexture(canvas, 1, 1);
 }
+
+
+const flagTexCache = new Map<HousingStyle, THREE.CanvasTexture>();
+const mailboxBadgeCache = new Map<HousingStyle, THREE.CanvasTexture>();
+const exteriorSignCache = new Map<string, THREE.CanvasTexture>();
+
+function finalizeClampTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function drawStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  points = 5,
+  rotation = -Math.PI / 2
+): void {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = rotation + (i * Math.PI) / points;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Cached 256×170 procedural country flag textures for all 8 houses */
+export function createCountryFlagTexture(style: HousingStyle): THREE.CanvasTexture {
+  const cached = flagTexCache.get(style);
+  if (cached) return cached;
+
+  const w = 256;
+  const h = 170;
+  const [canvas, ctx] = makeCanvas(w, h);
+
+  switch (style) {
+    case 'japan': {
+      ctx.fillStyle = '#f8f6f0';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#bc002d';
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, 50, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'china': {
+      ctx.fillStyle = '#de2910';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffde00';
+      drawStar(ctx, 42, 42, 24, 9.5);
+      const smalls: Array<[number, number, number]> = [
+        [84, 18, -0.45],
+        [102, 36, -0.15],
+        [102, 60, 0.25],
+        [84, 78, 0.55],
+      ];
+      for (const [sx, sy, rot] of smalls) {
+        drawStar(ctx, sx, sy, 8.5, 3.4, 5, rot);
+      }
+      break;
+    }
+    case 'korea': {
+      ctx.fillStyle = '#f8f6f0';
+      ctx.fillRect(0, 0, w, h);
+      const cx = w / 2;
+      const cy = h / 2;
+      const r = 42;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.58);
+      // Red top half
+      ctx.fillStyle = '#cd2e3a';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, Math.PI, 0, false);
+      ctx.arc(r / 2, 0, r / 2, 0, Math.PI, false);
+      ctx.arc(-r / 2, 0, r / 2, 0, Math.PI, true);
+      ctx.closePath();
+      ctx.fill();
+      // Blue bottom half
+      ctx.fillStyle = '#0047a0';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI, false);
+      ctx.arc(-r / 2, 0, r / 2, Math.PI, 0, false);
+      ctx.arc(r / 2, 0, r / 2, Math.PI, 0, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 4 black corner trigrams (Geon, Gam, Gon, Ri)
+      const drawTrigram = (angle: number, bars: [boolean, boolean, boolean]) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.fillStyle = '#111111';
+        bars.forEach((solid, idx) => {
+          const y = 60 + idx * 10;
+          if (solid) {
+            ctx.fillRect(-20, y, 40, 6);
+          } else {
+            ctx.fillRect(-20, y, 17, 6);
+            ctx.fillRect(3, y, 17, 6);
+          }
+        });
+        ctx.restore();
+      };
+      drawTrigram(-Math.PI * 0.75, [true, true, true]);
+      drawTrigram(Math.PI * 0.25, [false, false, false]);
+      drawTrigram(-Math.PI * 0.25, [false, true, false]);
+      drawTrigram(Math.PI * 0.75, [true, false, true]);
+      break;
+    }
+    case 'taiwan': {
+      ctx.fillStyle = '#fe0000';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#000095';
+      ctx.fillRect(0, 0, w / 2, h / 2);
+      ctx.fillStyle = '#ffffff';
+      drawStar(ctx, w / 4, h / 4, 30, 14, 12, -Math.PI / 2);
+      ctx.fillStyle = '#000095';
+      ctx.beginPath();
+      ctx.arc(w / 4, h / 4, 15.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(w / 4, h / 4, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'france': {
+      ctx.fillStyle = '#002654';
+      ctx.fillRect(0, 0, w / 3 + 1, h);
+      ctx.fillStyle = '#f8f6f0';
+      ctx.fillRect(w / 3, 0, w / 3 + 1, h);
+      ctx.fillStyle = '#ce1126';
+      ctx.fillRect((w * 2) / 3, 0, w / 3 + 1, h);
+      break;
+    }
+    case 'england': {
+      // Crisp Union Jack
+      ctx.fillStyle = '#012169';
+      ctx.fillRect(0, 0, w, h);
+      // White saltire
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 34;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(w, h);
+      ctx.moveTo(w, 0);
+      ctx.lineTo(0, h);
+      ctx.stroke();
+      // Red saltire
+      ctx.strokeStyle = '#c8102e';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(w, h);
+      ctx.moveTo(w, 0);
+      ctx.lineTo(0, h);
+      ctx.stroke();
+      // White cross fimbriation
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(w / 2 - 24, 0, 48, h);
+      ctx.fillRect(0, h / 2 - 24, w, 48);
+      // Red St George's cross
+      ctx.fillStyle = '#c8102e';
+      ctx.fillRect(w / 2 - 14, 0, 28, h);
+      ctx.fillRect(0, h / 2 - 14, w, 28);
+      break;
+    }
+    case 'germany': {
+      ctx.fillStyle = '#141414';
+      ctx.fillRect(0, 0, w, h / 3 + 1);
+      ctx.fillStyle = '#dd0000';
+      ctx.fillRect(0, h / 3, w, h / 3 + 1);
+      ctx.fillStyle = '#ffce00';
+      ctx.fillRect(0, (h * 2) / 3, w, h / 3 + 1);
+      break;
+    }
+    case 'america': {
+      const sh = h / 13;
+      for (let i = 0; i < 13; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#b22234' : '#f8f6f0';
+        ctx.fillRect(0, i * sh, w, sh + 1);
+      }
+      const cw = w * 0.42;
+      const ch = sh * 7;
+      ctx.fillStyle = '#3c3b6e';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = '#ffffff';
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 6; col++) {
+          const sx = 10 + col * 17.5;
+          const sy = 9 + row * 18;
+          drawStar(ctx, sx, sy, 4.2, 1.8);
+        }
+      }
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 5; col++) {
+          const sx = 18.8 + col * 17.5;
+          const sy = 18 + row * 18;
+          drawStar(ctx, sx, sy, 4.2, 1.8);
+        }
+      }
+      break;
+    }
+  }
+
+  // Subtle woven fabric shading
+  ctx.fillStyle = 'rgba(0,0,0,0.05)';
+  for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
+
+  const tex = finalizeClampTexture(canvas);
+  flagTexCache.set(style, tex);
+  return tex;
+}
+
+/** Cached 128×128 front emblem badge textures for each country's mailbox */
+export function createMailboxBadgeTexture(style: HousingStyle): THREE.CanvasTexture {
+  const cached = mailboxBadgeCache.get(style);
+  if (cached) return cached;
+
+  const [canvas, ctx] = makeCanvas(128, 128);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  switch (style) {
+    case 'japan': {
+      ctx.fillStyle = '#d62828';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 68px sans-serif';
+      ctx.fillText('〒', 64, 54);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('POST', 64, 102);
+      break;
+    }
+    case 'china': {
+      ctx.fillStyle = '#1b7a46';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#f2c94c';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, 112, 112);
+      ctx.fillStyle = '#f2c94c';
+      ctx.fillRect(24, 42, 80, 10);
+      ctx.beginPath();
+      ctx.moveTo(24, 62);
+      ctx.lineTo(104, 62);
+      ctx.lineTo(64, 84);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('中国邮政', 64, 102);
+      break;
+    }
+    case 'korea': {
+      ctx.fillStyle = '#d92b2b';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 20, 128, 12);
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText('우체통', 64, 66);
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('POST', 64, 98);
+      break;
+    }
+    case 'taiwan': {
+      ctx.fillStyle = '#fff6df';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#1f8a4c';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, 112, 112);
+      ctx.fillStyle = '#1f8a4c';
+      ctx.font = 'bold 62px serif';
+      ctx.fillText('郵', 64, 66);
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('TAIWAN POST', 64, 104);
+      break;
+    }
+    case 'france': {
+      ctx.fillStyle = '#f2c522';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#002654';
+      ctx.beginPath();
+      ctx.moveTo(18, 66);
+      ctx.lineTo(110, 40);
+      ctx.lineTo(84, 66);
+      ctx.lineTo(106, 76);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillText('LA POSTE', 64, 102);
+      break;
+    }
+    case 'england': {
+      ctx.fillStyle = '#f7f3e8';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#1f1f1f';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, 112, 112);
+      ctx.fillStyle = '#c8102e';
+      ctx.font = 'bold 18px serif';
+      ctx.fillText('ROYAL MAIL', 64, 38);
+      ctx.fillStyle = '#d4a017';
+      ctx.beginPath();
+      ctx.arc(64, 68, 16, Math.PI, 0);
+      ctx.lineTo(80, 82);
+      ctx.lineTo(48, 82);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#1f1f1f';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('POST OFFICE', 64, 102);
+      break;
+    }
+    case 'germany': {
+      ctx.fillStyle = '#f7c911';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#141414';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(64, 62, 24, 0.25, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.fillStyle = '#141414';
+      ctx.beginPath();
+      ctx.moveTo(80, 56);
+      ctx.lineTo(104, 44);
+      ctx.lineTo(104, 68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('POST', 64, 106);
+      break;
+    }
+    case 'america': {
+      ctx.fillStyle = '#b9c0c7';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#475059';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, 112, 112);
+      ctx.fillStyle = '#1f2933';
+      ctx.font = 'bold 26px serif';
+      ctx.fillText('U.S.', 64, 48);
+      ctx.fillText('MAIL', 64, 82);
+      break;
+    }
+  }
+
+  const tex = finalizeClampTexture(canvas);
+  mailboxBadgeCache.set(style, tex);
+  return tex;
+}
+
+/** Cached exterior cultural signage textures (noren, plaque, hanging sign, Bavarian crest) */
+export function createExteriorSignTexture(
+  kind: 'japan-noren' | 'china-plaque' | 'taiwan-sign' | 'germany-crest'
+): THREE.CanvasTexture {
+  const cached = exteriorSignCache.get(kind);
+  if (cached) return cached;
+
+  let canvas: HTMLCanvasElement;
+  let ctx: CanvasRenderingContext2D;
+
+  if (kind === 'japan-noren') {
+    [canvas, ctx] = makeCanvas(256, 128);
+    ctx.fillStyle = '#1c2e4a';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let y = 0; y < 128; y += 6) ctx.fillRect(0, y, 256, 1);
+    ctx.fillStyle = 'rgba(10,14,20,0.85)';
+    ctx.fillRect(84, 24, 5, 104);
+    ctx.fillRect(168, 24, 5, 104);
+    ctx.strokeStyle = '#f2ede4';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(128, 66, 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#f2ede4';
+    ctx.beginPath();
+    ctx.arc(128, 66, 9, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'china-plaque') {
+    [canvas, ctx] = makeCanvas(256, 128);
+    ctx.fillStyle = '#8f1d18';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#e8c15d';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 240, 112);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(18, 18, 220, 92);
+    ctx.fillStyle = '#f2d06b';
+    ctx.font = 'bold 74px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('福', 128, 68);
+  } else if (kind === 'taiwan-sign') {
+    [canvas, ctx] = makeCanvas(128, 320);
+    ctx.fillStyle = '#a82a20';
+    ctx.fillRect(0, 0, 128, 320);
+    ctx.strokeStyle = '#f3cc6a';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 112, 304);
+    ctx.fillStyle = '#ffefbe';
+    ctx.font = 'bold 54px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ['九', '份', '茶', '坊'].forEach((ch, i) => {
+      ctx.fillText(ch, 64, 58 + i * 68);
+    });
+  } else {
+    [canvas, ctx] = makeCanvas(160, 180);
+    ctx.fillStyle = '#f5f5f5';
+    ctx.fillRect(0, 0, 160, 180);
+    ctx.fillStyle = '#2b78c5';
+    for (let r = -2; r < 10; r++) {
+      for (let c = -2; c < 10; c++) {
+        if ((r + c) % 2 === 0) {
+          ctx.beginPath();
+          const cx = c * 32 + (r % 2) * 16;
+          const cy = r * 26;
+          ctx.moveTo(cx, cy - 16);
+          ctx.lineTo(cx + 20, cy);
+          ctx.lineTo(cx, cy + 16);
+          ctx.lineTo(cx - 20, cy);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+    ctx.strokeStyle = '#3b281c';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, 146, 166);
+  }
+
+  const tex = finalizeClampTexture(canvas);
+  exteriorSignCache.set(kind, tex);
+  return tex;
+}
