@@ -26,6 +26,9 @@ export default function App() {
   const [backgroundPreset, setBackgroundPreset] = useState<BackgroundPreset>('street');
   const [audioMode, setAudioMode] = useState<AudioMode>('off');
   const [viewMode, setViewMode] = useState<ViewMode>('street');
+  const [isReady, setIsReady] = useState(false);
+  const [loadPercent, setLoadPercent] = useState(0);
+  const [loadLabel, setLoadLabel] = useState('Initializing 3D street…');
   const [items, setItems] = useState<InteractiveItemMeta[]>([]);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [focusedItem, setFocusedItem] = useState<InteractiveItemMeta | null>(null);
@@ -44,6 +47,15 @@ export default function App() {
         setItemCycle(cycles);
       },
       onViewModeChange: setViewMode,
+      onStyleChange: (next) => {
+        setStyle(next);
+        setPalette(getStyleMeta(next).palettes[0]);
+      },
+      onLoadProgress: (pct, label) => {
+        setLoadPercent(pct);
+        setLoadLabel(label);
+      },
+      onReady: () => setIsReady(true),
     });
     engineRef.current = engine;
     return () => {
@@ -111,6 +123,26 @@ export default function App() {
         ref={hostRef}
         className={`canvas-host ${hoverInfo && !focusedItem ? 'hovering-item' : ''}`}
       />
+      {!isReady && (
+        <div className="loading-overlay" role="status" aria-live="polite">
+          <div className="glass-panel loading-card">
+            <div className="loading-title">Loading Neighborhood</div>
+            <div className="loading-subtitle">
+              Preloading 4 two-story houses &amp; Poly Haven models…
+            </div>
+            <div className="loading-bar-track">
+              <div
+                className="loading-bar-fill"
+                style={{ width: `${loadPercent}%` }}
+              />
+            </div>
+            <div className="loading-meta">
+              <span>{loadLabel}</span>
+              <span>{loadPercent}%</span>
+            </div>
+          </div>
+        </div>
+      )}
       <HudOverlay
         style={style}
         palette={palette}

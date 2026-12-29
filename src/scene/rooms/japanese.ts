@@ -9,6 +9,7 @@ import {
   createSteamPlumeCluster,
   enableShadows,
   INDOOR_CX,
+  LEVEL2_Y,
   OUTDOOR_CX,
   PARTITION_X,
 } from '../helpers';
@@ -67,17 +68,23 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
   // Wooden engawa veranda deck overlooking the hot spring
   root.add(createRoundedBox(1.15, 0.18, 5.7, 0.02, engawaMat, PARTITION_X + 0.58, 0.04, 0));
 
-  // Real Poly Haven branching tree beside the onsen
-  attachModel('tree_small_02', {
-    targetHeight: 2.95,
+  // Lightweight Poly Haven garden foliage beside the onsen
+  attachModel('potted_plant_04', {
+    targetHeight: 1.55,
     pos: [OUTDOOR_CX + 1.48, -0.04, -1.72],
     rotY: 0.65,
     parent: root,
   });
-  attachModel('shrub_01', {
-    targetSpan: 0.95,
+  attachModel('potted_plant_01', {
+    targetHeight: 1.35,
     pos: [OUTDOOR_CX + 1.38, -0.04, 1.82],
     rotY: 1.2,
+    parent: root,
+  });
+  attachModel('shrub_01', {
+    targetSpan: 1.05,
+    pos: [OUTDOOR_CX + 0.55, -0.04, -2.1],
+    rotY: 2.1,
     parent: root,
   });
 
@@ -599,6 +606,57 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
       hitObjects: [g],
       update(_dt, elapsed, active) {
         g.rotation.z = active ? Math.sin(elapsed * 1.4) * 0.005 : 0;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 9. LEVEL 2: UPPER RYOKAN BEDROOM LOFT
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(INDOOR_CX, LEVEL2_Y, 0);
+
+    // Traditional low futon bedding platform with crisp quilt & pillows
+    g.add(createRoundedBox(2.2, 0.14, 2.5, 0.03, woodMat, -1.25, 0.07, -0.95));
+    g.add(createRoundedBox(1.9, 0.16, 2.2, 0.05, new THREE.MeshStandardMaterial({ color: '#f2ece2', roughness: 0.9 }), -1.25, 0.21, -0.95));
+    g.add(createRoundedBox(1.94, 0.12, 1.45, 0.05, accentMat, -1.25, 0.29, -0.58));
+    g.add(createRoundedBox(0.56, 0.12, 0.34, 0.04, new THREE.MeshStandardMaterial({ color: '#e6dfd3', roughness: 0.85 }), -1.62, 0.34, -1.78));
+    g.add(createRoundedBox(0.56, 0.12, 0.34, 0.04, new THREE.MeshStandardMaterial({ color: '#e6dfd3', roughness: 0.85 }), -0.88, 0.34, -1.78));
+
+    // Low chabudai desk & vase
+    g.add(createRoundedBox(1.05, 0.07, 0.72, 0.02, darkWoodMat, 0.85, 0.38, 1.1));
+    attachModel('ceramic_vase_02', { targetHeight: 0.36, pos: [0.85, 0.42, 1.08], parent: g });
+    // Balcony potted plant
+    attachModel('potted_plant_04', { targetHeight: 0.95, pos: [3.35, 0.02, -1.65], parent: g });
+
+    // Bedside wooden lantern + warm reading light
+    attachModel('wooden_lantern_01', { targetHeight: 0.72, pos: [0.28, 0.02, -1.72], parent: g });
+    const loftLight = new THREE.PointLight('#ffbe6b', 2.8, 6.2, 1.6);
+    loftLight.position.set(0.28, 0.65, -1.6);
+    g.add(loftLight);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'jp-loft',
+        name: 'Upper Ryokan Loft',
+        shortLabel: '2F Ryokan Loft',
+        description: 'Quiet second-floor tatami sleeping loft with low futon bedding, chabudai desk, and balcony view.',
+        icon: '🛏️',
+        cameraPos: [0.2, LEVEL2_Y + 1.55, 2.55],
+        cameraTarget: [INDOOR_CX - 0.5, LEVEL2_Y + 0.55, -0.85],
+        actionLabelOn: 'Lantern Off',
+        actionLabelOff: 'Lantern On',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        const flick = 0.94 + Math.sin(elapsed * 4.5) * 0.06;
+        loftLight.intensity = active ? (focused ? 3.8 : 2.8) * flick : 0;
       },
     });
   }

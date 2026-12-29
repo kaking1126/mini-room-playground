@@ -9,6 +9,7 @@ import {
   createSteamPlumeCluster,
   enableShadows,
   INDOOR_CX,
+  LEVEL2_Y,
   OUTDOOR_CX,
   OUTDOOR_W,
   PARTITION_X,
@@ -62,17 +63,23 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
   });
   root.add(createBox(OUTDOOR_W - 0.35, 0.08, 0.12, accentMat, OUTDOOR_CX, 0.78, 2.7));
 
-  // Real Poly Haven courtyard tree, cabinet & stool
-  attachModel('tree_small_02', {
-    targetHeight: 2.85,
+  // Lightweight Poly Haven courtyard foliage & stool
+  attachModel('potted_plant_01', {
+    targetHeight: 1.65,
     pos: [OUTDOOR_CX + 1.42, -0.04, -1.68],
     rotY: -0.5,
     parent: root,
   });
   attachModel('shrub_01', {
-    targetSpan: 0.9,
+    targetSpan: 0.98,
     pos: [OUTDOOR_CX + 1.38, -0.04, 1.85],
     rotY: 0.9,
+    parent: root,
+  });
+  attachModel('potted_plant_04', {
+    targetHeight: 1.15,
+    pos: [OUTDOOR_CX + 0.45, -0.04, -2.05],
+    rotY: 1.3,
     parent: root,
   });
   attachModel('chinese_stool', {
@@ -556,6 +563,62 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
       hitObjects: [g],
       update(_dt, elapsed, active) {
         if (active) vase.rotation.y = Math.sin(elapsed * 0.6) * 0.05;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 9. LEVEL 2: UPPER SCHOLAR'S PAVILION
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(INDOOR_CX, LEVEL2_Y, 0);
+
+    // Folding Chinese screen panels, armchair & scholar's desk
+    attachModel('chinese_screen_panels', { targetHeight: 1.95, pos: [-1.55, 0.02, -2.05], rotY: 0.15, parent: g });
+    attachModel('chinese_armchair', { targetHeight: 1.0, pos: [-0.95, 0.02, -0.15], rotY: 1.25, parent: g });
+    attachModel('chinese_console_table', { targetSpan: 1.45, pos: [0.55, 0.02, -1.25], rotY: 0, parent: g });
+    attachModel('brass_vase_01', { targetHeight: 0.36, pos: [0.55, 0.86, -1.25], parent: g });
+    attachModel('potted_plant_04', { targetHeight: 0.92, pos: [3.35, 0.02, -1.65], parent: g });
+
+    // Hanging crimson silk pavilion lantern
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: '#c92e24',
+      emissive: '#ff5226',
+      emissiveIntensity: 1.45,
+      roughness: 0.48,
+    });
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14), lanternMat);
+    lantern.scale.set(1, 0.86, 1);
+    lantern.position.set(0.0, 2.25, 0.0);
+    g.add(lantern);
+    const studyLight = new THREE.PointLight('#ff8c4a', 3.0, 6.8, 1.5);
+    studyLight.position.set(0.0, 2.05, 0.1);
+    g.add(studyLight);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'cn-study',
+        name: "Upper Scholar's Pavilion",
+        shortLabel: "2F Scholar's Loft",
+        description: 'Serene upper pavilion with folding screen panels, rosewood armchair, and glowing crimson lantern.',
+        icon: '🏮',
+        cameraPos: [0.35, LEVEL2_Y + 1.65, 2.55],
+        cameraTarget: [INDOOR_CX - 0.1, LEVEL2_Y + 0.95, -1.05],
+        actionLabelOn: 'Dim Lantern',
+        actionLabelOff: 'Brighten',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        lantern.rotation.z = Math.sin(elapsed * 1.4) * 0.04;
+        const m = active ? (focused ? 1.45 : 1.0) : 0.12;
+        lanternMat.emissiveIntensity = 1.4 * m;
+        studyLight.intensity = 3.0 * m;
       },
     });
   }

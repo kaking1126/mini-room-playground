@@ -10,6 +10,7 @@ import {
   createStringLights,
   enableShadows,
   INDOOR_CX,
+  LEVEL2_Y,
   OUTDOOR_CX,
   PARTITION_X,
 } from '../helpers';
@@ -59,16 +60,16 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
   attachModel('mid_century_lounge_chair', { targetHeight: 0.88, pos: [-1.7, 0, 2.02], rotY: 2.65, parent: root });
   attachModel('potted_plant_02', { targetHeight: 0.95, pos: [-0.45, 0, 2.15], parent: root });
 
-  // Real Poly Haven evergreen fir trees around the cedar deck
+  // Lightweight Poly Haven greenery framing the cedar deck
   [
-    [OUTDOOR_CX + 1.48, -1.92, 2.95, 0.2],
-    [OUTDOOR_CX + 0.28, -2.18, 2.45, 1.4],
-    [OUTDOOR_CX + 1.62, 1.92, 2.75, -0.7],
-  ].forEach(([px, pz, h, rot]) => {
-    attachModel('fir_sapling_medium', {
-      targetHeight: h,
-      pos: [px, -0.04, pz],
-      rotY: rot,
+    ['potted_plant_01', OUTDOOR_CX + 1.48, -1.92, 1.65, 0.2],
+    ['shrub_01', OUTDOOR_CX + 0.28, -2.18, 1.05, 1.4],
+    ['potted_plant_04', OUTDOOR_CX + 1.62, 1.92, 1.35, -0.7],
+  ].forEach(([id, px, pz, h, rot]) => {
+    attachModel(id as string, {
+      targetHeight: h as number,
+      pos: [px as number, -0.04, pz as number],
+      rotY: rot as number,
       parent: root,
     });
   });
@@ -519,6 +520,53 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
         const pulse = 0.92 + Math.sin(elapsed * 4.5) * 0.08;
         neonMat.emissiveIntensity = active ? 1.95 * pulse : 0.08;
         neonLight.intensity = active ? 1.6 * pulse : 0;
+      },
+    });
+  }
+
+  // =========================================================================
+  // 9. LEVEL 2: TIMBER CABIN LOFT
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(INDOOR_CX, LEVEL2_Y, 0);
+
+    // Timber platform bed with cozy accent blanket & pillows
+    g.add(createRoundedBox(2.05, 0.36, 2.25, 0.03, woodMat, -1.25, 0.18, -1.0));
+    g.add(createRoundedBox(1.88, 0.22, 2.08, 0.05, new THREE.MeshStandardMaterial({ color: '#ebe4d6', roughness: 0.9 }), -1.25, 0.44, -1.0));
+    g.add(createRoundedBox(1.92, 0.14, 1.3, 0.05, accentMat, -1.25, 0.56, -0.58));
+    g.add(createRoundedBox(0.54, 0.14, 0.34, 0.04, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.85 }), -1.58, 0.62, -1.78));
+    g.add(createRoundedBox(0.54, 0.14, 0.34, 0.04, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.85 }), -0.92, 0.62, -1.78));
+
+    // Dresser, reading lamp & loft plant
+    attachModel('drawer_cabinet', { targetHeight: 0.88, pos: [1.05, 0.02, -2.05], parent: g });
+    attachModel('desk_lamp_arm_01', { targetHeight: 0.48, pos: [1.05, 0.9, -2.05], rotY: 0.4, parent: g });
+    attachModel('potted_plant_01', { targetHeight: 0.95, pos: [3.35, 0.02, -1.65], parent: g });
+
+    const loftLight = new THREE.PointLight('#ffd27d', 2.8, 6.2, 1.6);
+    loftLight.position.set(1.05, 1.35, -1.75);
+    g.add(loftLight);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'us-loft',
+        name: 'Timber Cabin Loft',
+        shortLabel: '2F Cabin Loft',
+        description: 'Warm upstairs cabin sleeping loft with a timber bed, dresser, and articulated reading lamp.',
+        icon: '🛏️',
+        cameraPos: [0.35, LEVEL2_Y + 1.65, 2.55],
+        cameraTarget: [INDOOR_CX - 0.3, LEVEL2_Y + 0.68, -0.95],
+        actionLabelOn: 'Lamp Off',
+        actionLabelOff: 'Lamp On',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, _elapsed, active, focused) {
+        loftLight.intensity = active ? (focused ? 3.8 : 2.8) : 0;
       },
     });
   }

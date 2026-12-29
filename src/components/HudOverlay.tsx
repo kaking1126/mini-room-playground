@@ -15,10 +15,10 @@ import {
   Palette,
   Power,
   RefreshCw,
+  Sailboat,
   Sun,
   Sunrise,
   Sunset,
-  Trees,
   VolumeX,
   Waves,
   X,
@@ -204,11 +204,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <Image size={14} />
               </button>
               <button
-                className={`icon-btn ${backgroundPreset === 'forest' ? 'active' : ''}`}
-                onClick={() => onSelectBackground('forest')}
-                title="Forest view"
+                className={`icon-btn ${backgroundPreset === 'seashore' ? 'active' : ''}`}
+                onClick={() => onSelectBackground('seashore')}
+                title="Seashore view"
               >
-                <Trees size={14} />
+                <Sailboat size={14} />
               </button>
               <button
                 className={`icon-btn ${backgroundPreset === 'mountain' ? 'active' : ''}`}

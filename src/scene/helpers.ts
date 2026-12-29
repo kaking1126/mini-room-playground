@@ -12,12 +12,23 @@ export const OUTDOOR_W = 4.6;
 export const TOTAL_W = INDOOR_W + OUTDOOR_W; // 10.2
 export const DIORAMA_D = 5.8;
 export const WALL_H = 3.55;
+export const LEVEL2_Y = WALL_H; // 3.55
+export const LEVEL2_H = 3.05;
+export const TOTAL_H = LEVEL2_Y + LEVEL2_H; // 6.60
 export const WALL_T = 0.24;
 
 /** Indoor floor spans x in [-5.1, +0.5], Outdoor spans x in [+0.5, +5.1] */
 export const INDOOR_CX = -TOTAL_W / 2 + INDOOR_W / 2; // -2.3
 export const PARTITION_X = -TOTAL_W / 2 + INDOOR_W; // +0.5
 export const OUTDOOR_CX = PARTITION_X + OUTDOOR_W / 2; // +2.8
+
+/** Street positions for all 4 side-by-side two-story houses */
+export const HOUSE_X: Record<HousingStyle, number> = {
+  japanese: -21,
+  chinese: -7,
+  european: 7,
+  american: 21,
+};
 
 export function enableShadows(obj: THREE.Object3D, cast = true, receive = true): void {
   obj.traverse((child) => {
@@ -136,7 +147,76 @@ export function createIndoorOutdoorShell(options: {
   // Wooden threshold step between indoor & outdoor
   group.add(createBox(0.32, 0.06, DIORAMA_D, options.trimMat, PARTITION_X, -0.02, 0));
 
-  // === Full House Architectural Roof (Real PBR Roof Slates), Eaves & Chimney ===
+  // === Interior Wooden Staircase (Level 1 -> Level 2) ===
+  const stairGroup = new THREE.Group();
+  const stairX = PARTITION_X - 0.58;
+  const numSteps = 12;
+  for (let i = 0; i < numSteps; i++) {
+    const sy = ((i + 1) / numSteps) * LEVEL2_Y - 0.04;
+    const sz = -halfD + 0.55 + i * ((DIORAMA_D - 1.55) / numSteps);
+    stairGroup.add(createBox(0.76, 0.09, 0.36, options.trimMat, stairX, sy, sz));
+  }
+  // Diagonal stair handrail
+  const railLen = Math.hypot(LEVEL2_Y, DIORAMA_D - 1.55);
+  const rail = createBox(0.05, 0.06, railLen, options.trimMat, stairX - 0.36, LEVEL2_Y * 0.5 + 0.62, -halfD + 0.55 + (DIORAMA_D - 1.55) * 0.5);
+  rail.rotation.x = Math.atan2(LEVEL2_Y, DIORAMA_D - 1.55);
+  stairGroup.add(rail);
+  group.add(stairGroup);
+
+  // === LEVEL 2: Upper Floor Slab, Balcony, Walls & Trim (y = LEVEL2_Y .. TOTAL_H) ===
+  const l2Floor = createBox(INDOOR_W, 0.14, DIORAMA_D, options.indoorFloorMat, INDOOR_CX, LEVEL2_Y - 0.05, 0);
+  l2Floor.castShadow = true;
+  group.add(l2Floor);
+
+  // 2nd-floor balcony / veranda extending 1.35 over outdoor garden side
+  const balcW = 1.35;
+  const balcX = PARTITION_X + balcW / 2;
+  const balcSlab = createBox(balcW, 0.14, DIORAMA_D - 0.08, options.trimMat, balcX, LEVEL2_Y - 0.05, 0);
+  group.add(balcSlab);
+
+  // Style-matched balcony railing
+  const railMat = new THREE.MeshStandardMaterial({
+    color: style === 'chinese' ? '#a62f25' : style === 'european' ? '#23262b' : style === 'japanese' ? '#6b472d' : '#7a5233',
+    roughness: style === 'european' ? 0.45 : 0.62,
+    metalness: style === 'european' ? 0.72 : 0.05,
+  });
+  const railH = 0.88;
+  const rEdgeX = PARTITION_X + balcW - 0.06;
+  group.add(createBox(0.07, 0.07, DIORAMA_D - 0.16, railMat, rEdgeX, LEVEL2_Y + railH, 0));
+  group.add(createBox(balcW, 0.07, 0.07, railMat, balcX, LEVEL2_Y + railH, -halfD + 0.08));
+  group.add(createBox(balcW, 0.07, 0.07, railMat, balcX, LEVEL2_Y + railH, halfD - 0.08));
+  for (let i = 0; i < 10; i++) {
+    const bz = -halfD + 0.25 + i * ((DIORAMA_D - 0.5) / 9);
+    group.add(createBox(0.045, railH, 0.045, railMat, rEdgeX, LEVEL2_Y + railH / 2, bz));
+  }
+  // Support columns under balcony edge
+  group.add(createBox(0.14, LEVEL2_Y, 0.14, options.trimMat, rEdgeX - 0.04, LEVEL2_Y / 2, -halfD + 0.2));
+  group.add(createBox(0.14, LEVEL2_Y, 0.14, options.trimMat, rEdgeX - 0.04, LEVEL2_Y / 2, halfD - 0.2));
+
+  // Level 2 Back Wall & Left Wall
+  group.add(
+    createBox(INDOOR_W + WALL_T, LEVEL2_H, WALL_T, options.wallBackMat, INDOOR_CX - WALL_T / 2, LEVEL2_Y + LEVEL2_H / 2, -halfD - WALL_T / 2)
+  );
+  group.add(
+    createBox(WALL_T, LEVEL2_H, DIORAMA_D, options.wallLeftMat, -TOTAL_W / 2 - WALL_T / 2, LEVEL2_Y + LEVEL2_H / 2, 0)
+  );
+  // Level 2 baseboards & top wall cap trim
+  group.add(createBox(INDOOR_W, 0.12, 0.05, options.trimMat, INDOOR_CX, LEVEL2_Y + 0.08, -halfD + 0.025));
+  group.add(createBox(0.05, 0.12, DIORAMA_D, options.trimMat, -TOTAL_W / 2 + 0.025, LEVEL2_Y + 0.08, 0));
+  group.add(
+    createBox(INDOOR_W + WALL_T + 0.08, 0.1, WALL_T + 0.08, options.trimMat, INDOOR_CX - WALL_T / 2, TOTAL_H + 0.05, -halfD - WALL_T / 2)
+  );
+  group.add(
+    createBox(WALL_T + 0.08, 0.1, DIORAMA_D + 0.08, options.trimMat, -TOTAL_W / 2 - WALL_T / 2, TOTAL_H + 0.05, 0)
+  );
+
+  // Level 2 corner pillars & header
+  group.add(createBox(0.22, LEVEL2_H + 0.06, 0.22, options.trimMat, PARTITION_X, LEVEL2_Y + LEVEL2_H / 2, -halfD));
+  group.add(createBox(0.22, LEVEL2_H + 0.06, 0.22, options.trimMat, PARTITION_X, LEVEL2_Y + LEVEL2_H / 2, halfD - 0.12));
+  group.add(createBox(0.2, 0.28, DIORAMA_D, options.wallBackMat, PARTITION_X, TOTAL_H - 0.14, 0));
+  group.add(createBox(0.24, 0.08, DIORAMA_D + 0.06, options.trimMat, PARTITION_X, TOTAL_H - 0.28, 0));
+
+  // === Full 2-Story House Roof (Real PBR Roof Slates), Eaves & Chimney ===
   const roofColorByStyle: Record<HousingStyle, string> = {
     japanese: '#4b5058',
     chinese: '#7a3f32',
@@ -156,26 +236,20 @@ export function createIndoorOutdoorShell(options: {
   const slopeAngle = 0.42;
 
   // Back sloped roof panel (always visible so interior stays framed against the sky)
-  const backRoof = createBox(roofOverhangW, 0.14, slopeLen, roofMat, INDOOR_CX - 0.15, WALL_H + 0.72, -halfD * 0.55 - 0.18);
+  const backRoof = createBox(roofOverhangW, 0.14, slopeLen, roofMat, INDOOR_CX - 0.15, TOTAL_H + 0.72, -halfD * 0.55 - 0.18);
   backRoof.rotation.x = -slopeAngle;
   group.add(backRoof);
 
   // Ridge beam capping the roof peak
-  group.add(createBox(roofOverhangW + 0.12, 0.18, 0.24, options.trimMat, INDOOR_CX - 0.15, WALL_H + 1.38, -0.08));
+  group.add(createBox(roofOverhangW + 0.12, 0.18, 0.24, options.trimMat, INDOOR_CX - 0.15, TOTAL_H + 1.38, -0.08));
 
   // Exposed interior ceiling rafters running from back wall to ridge
   for (let i = 0; i < 6; i++) {
     const rx = -TOTAL_W / 2 + 0.5 + i * ((INDOOR_W - 0.8) / 5);
-    const rafter = createBox(0.11, 0.14, DIORAMA_D * 0.52, options.trimMat, rx, WALL_H + 0.6, -halfD * 0.52);
+    const rafter = createBox(0.11, 0.14, DIORAMA_D * 0.52, options.trimMat, rx, TOTAL_H + 0.6, -halfD * 0.52);
     rafter.rotation.x = -slopeAngle;
     group.add(rafter);
   }
-
-  // Porch / veranda eave overhang extending cleanly onto the outdoor garden edge
-  const porchEave = createBox(1.35, 0.1, DIORAMA_D + 0.36, roofMat, PARTITION_X + 0.62, WALL_H - 0.34, 0);
-  porchEave.rotation.z = -0.18;
-  group.add(porchEave);
-  group.add(createBox(0.08, 0.14, DIORAMA_D + 0.38, options.trimMat, PARTITION_X + 1.28, WALL_H - 0.48, 0));
 
   // Left-side rear triangular gable wall filling above the left wall up to the roof slope
   const gableShape = new THREE.Shape();
@@ -186,7 +260,7 @@ export function createIndoorOutdoorShell(options: {
   const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: WALL_T, bevelEnabled: false });
   const gableMesh = new THREE.Mesh(gableGeo, options.wallLeftMat);
   gableMesh.rotation.y = Math.PI / 2;
-  gableMesh.position.set(-TOTAL_W / 2 - WALL_T, WALL_H, 0);
+  gableMesh.position.set(-TOTAL_W / 2 - WALL_T, TOTAL_H, 0);
   gableMesh.castShadow = true;
   gableMesh.receiveShadow = true;
   group.add(gableMesh);
@@ -194,17 +268,17 @@ export function createIndoorOutdoorShell(options: {
   // Architectural chimney stack rising above the rear roofline
   const chimneyMat = createPolyHavenPBR('red_brick_03', {
     repeatX: 1.0,
-    repeatY: 1.5,
+    repeatY: 2.2,
     colorTint: style === 'american' ? '#a65d48' : '#7a726c',
     normalScale: 1.1,
   });
-  group.add(createBox(0.68, 1.65, 0.68, chimneyMat, INDOOR_CX - 0.5, WALL_H + 1.25, -halfD + 0.25));
-  group.add(createBox(0.84, 0.12, 0.84, options.trimMat, INDOOR_CX - 0.5, WALL_H + 2.1, -halfD + 0.25));
+  group.add(createBox(0.68, 2.0, 0.68, chimneyMat, INDOOR_CX - 0.5, TOTAL_H + 1.2, -halfD + 0.25));
+  group.add(createBox(0.84, 0.12, 0.84, options.trimMat, INDOOR_CX - 0.5, TOTAL_H + 2.22, -halfD + 0.25));
 
   // Front stone entry step outside the front entry door
   group.add(createBox(1.85, 0.16, 0.68, options.trimMat, INDOOR_CX - 0.85, -0.02, halfD + 0.3));
 
-  // === Full-House Street-Facing Exterior (toggled off in 'inside' inspect mode) ===
+  // === Full-House 2-Story Street-Facing Exterior (toggled off in 'inside' inspect mode) ===
   const exteriorGroup = new THREE.Group();
   exteriorGroup.name = 'house_exterior_facade';
 
@@ -212,7 +286,7 @@ export function createIndoorOutdoorShell(options: {
   const xLeft = -TOTAL_W / 2 - WALL_T;
   const xRight = PARTITION_X;
 
-  // Front wall cutouts: Door around INDOOR_CX - 0.85, Window around INDOOR_CX + 1.35
+  // Level 1 front wall cutouts: Door around INDOOR_CX - 0.85, Window around INDOOR_CX + 1.4
   const doorCx = INDOOR_CX - 0.85;
   const doorW = 1.26;
   const doorH = 2.38;
@@ -221,7 +295,6 @@ export function createIndoorOutdoorShell(options: {
   const winCy = 1.78;
   const winH = 1.48;
 
-  // Helper to add solid front wall segments
   const addFrontSeg = (x1: number, x2: number, y1: number, y2: number) => {
     const sw = x2 - x1;
     const sh = y2 - y1;
@@ -229,7 +302,7 @@ export function createIndoorOutdoorShell(options: {
     exteriorGroup.add(createBox(sw, sh, WALL_T, options.wallBackMat, (x1 + x2) / 2, (y1 + y2) / 2, zFront));
   };
 
-  // Solid wall segments around door & window
+  // Level 1 wall segments
   addFrontSeg(xLeft, doorCx - doorW / 2, 0, WALL_H);
   addFrontSeg(doorCx - doorW / 2, doorCx + doorW / 2, doorH, WALL_H);
   addFrontSeg(doorCx + doorW / 2, winCx - winW / 2, 0, WALL_H);
@@ -237,9 +310,22 @@ export function createIndoorOutdoorShell(options: {
   addFrontSeg(winCx - winW / 2, winCx + winW / 2, winCy + winH / 2, WALL_H);
   addFrontSeg(winCx + winW / 2, xRight, 0, WALL_H);
 
-  // Front baseboard & cornice trim
+  // Mid-level architectural belt / tiled eave separating Level 1 and Level 2
+  if (style === 'japanese' || style === 'chinese') {
+    const midEave = createBox(INDOOR_W + 0.72, 0.1, 0.85, roofMat, INDOOR_CX - 0.1, LEVEL2_Y + 0.02, halfD + WALL_T + 0.34);
+    midEave.rotation.x = 0.28;
+    exteriorGroup.add(midEave);
+    const beltColor = style === 'chinese' ? '#a62f25' : '#5e412c';
+    exteriorGroup.add(
+      createBox(INDOOR_W + 0.78, 0.09, 0.12, new THREE.MeshStandardMaterial({ color: beltColor, roughness: 0.55 }), INDOOR_CX - 0.1, LEVEL2_Y - 0.1, halfD + WALL_T + 0.72)
+    );
+  } else {
+    exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.22, 0.18, 0.22, options.trimMat, INDOOR_CX - WALL_T / 2, LEVEL2_Y, halfD + WALL_T + 0.06));
+  }
+
+  // Front baseboard & top cornice trim
   exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.08, 0.14, 0.08, options.trimMat, INDOOR_CX - WALL_T / 2, 0.07, halfD + WALL_T + 0.02));
-  exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.1, 0.12, 0.12, options.trimMat, INDOOR_CX - WALL_T / 2, WALL_H - 0.04, halfD + WALL_T + 0.02));
+  exteriorGroup.add(createBox(INDOOR_W + WALL_T + 0.1, 0.14, 0.14, options.trimMat, INDOOR_CX - WALL_T / 2, TOTAL_H - 0.04, halfD + WALL_T + 0.03));
 
   // Framed wooden Front Entry Door + brass handle + porch canopy + lantern
   const doorMat = new THREE.MeshStandardMaterial({
@@ -247,11 +333,9 @@ export function createIndoorOutdoorShell(options: {
     roughness: 0.55,
   });
   exteriorGroup.add(createBox(doorW - 0.08, doorH - 0.06, 0.08, doorMat, doorCx, doorH / 2 - 0.01, zFront - 0.02));
-  // Door casing frame
   exteriorGroup.add(createBox(0.09, doorH + 0.08, WALL_T + 0.08, options.trimMat, doorCx - doorW / 2 - 0.02, doorH / 2, zFront));
   exteriorGroup.add(createBox(0.09, doorH + 0.08, WALL_T + 0.08, options.trimMat, doorCx + doorW / 2 + 0.02, doorH / 2, zFront));
   exteriorGroup.add(createBox(doorW + 0.22, 0.11, WALL_T + 0.1, options.trimMat, doorCx, doorH + 0.04, zFront));
-  // Brass doorknob
   const knob = new THREE.Mesh(
     new THREE.SphereGeometry(0.048, 12, 10),
     new THREE.MeshStandardMaterial({ color: '#d8ab4e', metalness: 0.88, roughness: 0.22 })
@@ -276,30 +360,53 @@ export function createIndoorOutdoorShell(options: {
   porchLight.position.set(doorCx + doorW / 2 + 0.28, 1.75, halfD + WALL_T + 0.32);
   exteriorGroup.add(porchLight);
 
-  // Paned front window with warm semi-transparent glass so interior peeks out from street
+  // Warm semi-transparent paned glass material
   const winGlassMat = new THREE.MeshStandardMaterial({
     color: '#ffe3b3',
     emissive: '#ffaa4a',
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.34,
     transparent: true,
-    opacity: 0.38,
+    opacity: 0.4,
     roughness: 0.12,
   });
-  exteriorGroup.add(createBox(winW - 0.08, winH - 0.08, 0.04, winGlassMat, winCx, winCy, zFront));
-  exteriorGroup.add(createBox(winW + 0.18, 0.1, WALL_T + 0.12, options.trimMat, winCx, winCy - winH / 2 - 0.02, zFront + 0.02));
-  exteriorGroup.add(createBox(winW + 0.14, 0.09, WALL_T + 0.08, options.trimMat, winCx, winCy + winH / 2 + 0.02, zFront));
-  exteriorGroup.add(createBox(0.08, winH + 0.06, WALL_T + 0.08, options.trimMat, winCx - winW / 2 - 0.02, winCy, zFront));
-  exteriorGroup.add(createBox(0.08, winH + 0.06, WALL_T + 0.08, options.trimMat, winCx + winW / 2 + 0.02, winCy, zFront));
-  // Window mullions
-  exteriorGroup.add(createBox(0.045, winH, 0.06, options.trimMat, winCx, winCy, zFront + 0.01));
-  exteriorGroup.add(createBox(winW, 0.045, 0.06, options.trimMat, winCx, winCy, zFront + 0.01));
 
-  // Front sloped roof panel mirroring rear roof to form a complete gable house
-  const frontRoof = createBox(roofOverhangW, 0.14, slopeLen, roofMat, INDOOR_CX - 0.15, WALL_H + 0.72, halfD * 0.55 + 0.04);
+  const addFramedWindow = (cx: number, cy: number, w: number, h: number) => {
+    exteriorGroup.add(createBox(w - 0.08, h - 0.08, 0.04, winGlassMat, cx, cy, zFront));
+    exteriorGroup.add(createBox(w + 0.18, 0.1, WALL_T + 0.12, options.trimMat, cx, cy - h / 2 - 0.02, zFront + 0.02));
+    exteriorGroup.add(createBox(w + 0.14, 0.09, WALL_T + 0.08, options.trimMat, cx, cy + h / 2 + 0.02, zFront));
+    exteriorGroup.add(createBox(0.08, h + 0.06, WALL_T + 0.08, options.trimMat, cx - w / 2 - 0.02, cy, zFront));
+    exteriorGroup.add(createBox(0.08, h + 0.06, WALL_T + 0.08, options.trimMat, cx + w / 2 + 0.02, cy, zFront));
+    exteriorGroup.add(createBox(0.045, h, 0.06, options.trimMat, cx, cy, zFront + 0.01));
+    exteriorGroup.add(createBox(w, 0.045, 0.06, options.trimMat, cx, cy, zFront + 0.01));
+  };
+
+  // Level 1 front window
+  addFramedWindow(winCx, winCy, winW, winH);
+
+  // Level 2 front wall with TWO style-matched upper windows
+  const uWin1X = INDOOR_CX - 1.35;
+  const uWin2X = INDOOR_CX + 1.35;
+  const uWinW = 1.48;
+  const uWinH = 1.32;
+  const uWinY = LEVEL2_Y + 1.62;
+
+  addFrontSeg(xLeft, uWin1X - uWinW / 2, LEVEL2_Y, TOTAL_H);
+  addFrontSeg(uWin1X - uWinW / 2, uWin1X + uWinW / 2, LEVEL2_Y, uWinY - uWinH / 2);
+  addFrontSeg(uWin1X - uWinW / 2, uWin1X + uWinW / 2, uWinY + uWinH / 2, TOTAL_H);
+  addFrontSeg(uWin1X + uWinW / 2, uWin2X - uWinW / 2, LEVEL2_Y, TOTAL_H);
+  addFrontSeg(uWin2X - uWinW / 2, uWin2X + uWinW / 2, LEVEL2_Y, uWinY - uWinH / 2);
+  addFrontSeg(uWin2X - uWinW / 2, uWin2X + uWinW / 2, uWinY + uWinH / 2, TOTAL_H);
+  addFrontSeg(uWin2X + uWinW / 2, xRight, LEVEL2_Y, TOTAL_H);
+
+  addFramedWindow(uWin1X, uWinY, uWinW, uWinH);
+  addFramedWindow(uWin2X, uWinY, uWinW, uWinH);
+
+  // Front sloped roof panel mirroring rear roof atop Level 2
+  const frontRoof = createBox(roofOverhangW, 0.14, slopeLen, roofMat, INDOOR_CX - 0.15, TOTAL_H + 0.72, halfD * 0.55 + 0.04);
   frontRoof.rotation.x = slopeAngle;
   exteriorGroup.add(frontRoof);
 
-  // Left-side front triangular gable wall completing the roof enclosure
+  // Left-side front triangular gable wall completing Level 2 roof enclosure
   const frontGableShape = new THREE.Shape();
   frontGableShape.moveTo(0, 0);
   frontGableShape.lineTo(0, 1.38);
@@ -308,12 +415,12 @@ export function createIndoorOutdoorShell(options: {
   const frontGableGeo = new THREE.ExtrudeGeometry(frontGableShape, { depth: WALL_T, bevelEnabled: false });
   const frontGableMesh = new THREE.Mesh(frontGableGeo, options.wallLeftMat);
   frontGableMesh.rotation.y = Math.PI / 2;
-  frontGableMesh.position.set(-TOTAL_W / 2 - WALL_T, WALL_H, 0);
+  frontGableMesh.position.set(-TOTAL_W / 2 - WALL_T, TOTAL_H, 0);
   frontGableMesh.castShadow = true;
   frontGableMesh.receiveShadow = true;
   exteriorGroup.add(frontGableMesh);
 
-  // Right-side upper gable wall closing the indoor roof end above the outdoor courtyard
+  // Right-side upper gable wall closing the roof end above the balcony
   const rightGableGeo = new THREE.ExtrudeGeometry(
     (() => {
       const s = new THREE.Shape();
@@ -327,26 +434,23 @@ export function createIndoorOutdoorShell(options: {
   );
   const rightGable = new THREE.Mesh(rightGableGeo, options.wallBackMat);
   rightGable.rotation.y = Math.PI / 2;
-  rightGable.position.set(PARTITION_X - 0.1, WALL_H, 0);
+  rightGable.position.set(PARTITION_X - 0.1, TOTAL_H, 0);
   rightGable.castShadow = true;
   exteriorGroup.add(rightGable);
 
   // Style-specific exterior architectural accents
   if (style === 'european') {
-    // Classic roof dormer window
-    const dormer = createBox(1.25, 0.95, 1.15, options.wallBackMat, INDOOR_CX + 0.55, WALL_H + 1.05, halfD * 0.42);
-    const dormerRoof = createBox(1.42, 0.12, 1.28, roofMat, INDOOR_CX + 0.55, WALL_H + 1.56, halfD * 0.42);
-    const dormerGlass = createBox(0.76, 0.62, 0.06, winGlassMat, INDOOR_CX + 0.55, WALL_H + 1.06, halfD * 0.42 + 0.58);
+    const dormer = createBox(1.25, 0.95, 1.15, options.wallBackMat, INDOOR_CX + 0.55, TOTAL_H + 1.05, halfD * 0.42);
+    const dormerRoof = createBox(1.42, 0.12, 1.28, roofMat, INDOOR_CX + 0.55, TOTAL_H + 1.56, halfD * 0.42);
+    const dormerGlass = createBox(0.76, 0.62, 0.06, winGlassMat, INDOOR_CX + 0.55, TOTAL_H + 1.06, halfD * 0.42 + 0.58);
     exteriorGroup.add(dormer, dormerRoof, dormerGlass);
   } else if (style === 'japanese' || style === 'chinese') {
-    // Elegant flared eave accent beams along the street roofline
     const eaveAccentMat = new THREE.MeshStandardMaterial({
       color: style === 'chinese' ? '#a62f25' : '#5e412c',
       roughness: 0.55,
     });
-    exteriorGroup.add(createBox(roofOverhangW + 0.28, 0.12, 0.14, eaveAccentMat, INDOOR_CX - 0.15, WALL_H + 0.06, halfD + 0.64));
+    exteriorGroup.add(createBox(roofOverhangW + 0.28, 0.12, 0.14, eaveAccentMat, INDOOR_CX - 0.15, TOTAL_H + 0.06, halfD + 0.64));
   } else if (style === 'american') {
-    // Exposed timber front porch posts
     exteriorGroup.add(createBox(0.14, doorH + 0.34, 0.14, options.trimMat, doorCx - doorW / 2 - 0.26, (doorH + 0.34) / 2, halfD + WALL_T + 0.62));
     exteriorGroup.add(createBox(0.14, doorH + 0.34, 0.14, options.trimMat, doorCx + doorW / 2 + 0.26, (doorH + 0.34) / 2, halfD + WALL_T + 0.62));
   }
@@ -356,13 +460,11 @@ export function createIndoorOutdoorShell(options: {
   const gateX = OUTDOOR_CX - 0.35;
   const gateW = 1.25;
   const fZ = halfD + 0.08;
-  // Left & right fence segments
   const leftFenceW = Math.max(0.2, gateX - gateW / 2 - PARTITION_X);
   exteriorGroup.add(createBox(leftFenceW, fenceH, 0.16, options.wallBackMat, PARTITION_X + leftFenceW / 2, fenceH / 2 - 0.05, fZ));
   const rightFenceX1 = gateX + gateW / 2;
   const rightFenceW = Math.max(0.2, TOTAL_W / 2 - rightFenceX1);
   exteriorGroup.add(createBox(rightFenceW, fenceH, 0.16, options.wallBackMat, rightFenceX1 + rightFenceW / 2, fenceH / 2 - 0.05, fZ));
-  // Gate pillars
   exteriorGroup.add(createBox(0.24, fenceH + 0.38, 0.24, options.trimMat, gateX - gateW / 2 - 0.08, (fenceH + 0.38) / 2 - 0.05, fZ));
   exteriorGroup.add(createBox(0.24, fenceH + 0.38, 0.24, options.trimMat, gateX + gateW / 2 + 0.08, (fenceH + 0.38) / 2 - 0.05, fZ));
 

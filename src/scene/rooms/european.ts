@@ -10,6 +10,7 @@ import {
   createStringLights,
   enableShadows,
   INDOOR_CX,
+  LEVEL2_Y,
   OUTDOOR_CX,
   OUTDOOR_W,
   PARTITION_X,
@@ -498,6 +499,49 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
           vinyl.rotation.y -= dt * 2.4;
           horn.scale.setScalar(1 + Math.sin(elapsed * 8) * 0.02);
         }
+      },
+    });
+  }
+
+  // =========================================================================
+  // 9. LEVEL 2: CLASSIC MASTER BEDROOM SUITE
+  // =========================================================================
+  {
+    const g = new THREE.Group();
+    g.position.set(INDOOR_CX, LEVEL2_Y, 0);
+
+    // Real Poly Haven carved wooden bed, drawer cabinet & bedside table
+    attachModel('GothicBed_01', { targetSpan: 2.35, pos: [-1.15, 0.02, -0.95], rotY: 0, parent: g });
+    attachModel('drawer_cabinet', { targetHeight: 0.92, pos: [1.15, 0.02, -2.05], rotY: 0, parent: g });
+    attachModel('side_table_01', { targetHeight: 0.58, pos: [0.35, 0.02, -1.55], parent: g });
+    attachModel('vintage_oil_lamp', { targetHeight: 0.34, pos: [0.35, 0.6, -1.55], parent: g });
+    attachModel('potted_plant_04', { targetHeight: 0.88, pos: [3.35, 0.02, -1.65], parent: g });
+
+    const bedLight = new THREE.PointLight('#ffca7a', 2.8, 6.5, 1.6);
+    bedLight.position.set(0.35, 1.05, -1.4);
+    g.add(bedLight);
+
+    enableShadows(g);
+    root.add(g);
+
+    items.push({
+      meta: {
+        id: 'eu-bedroom',
+        name: 'Master Bedroom Suite',
+        shortLabel: '2F Bedroom',
+        description: 'Classic upstairs bedroom with a carved timber bed, antique dresser, and warm bedside oil lamp.',
+        icon: '🛏️',
+        cameraPos: [0.35, LEVEL2_Y + 1.65, 2.55],
+        cameraTarget: [INDOOR_CX - 0.35, LEVEL2_Y + 0.72, -0.95],
+        actionLabelOn: 'Lamp Off',
+        actionLabelOff: 'Lamp On',
+        defaultActive: true,
+      },
+      group: g,
+      hitObjects: [g],
+      update(_dt, elapsed, active, focused) {
+        const flick = 0.93 + Math.sin(elapsed * 6.2) * 0.07;
+        bedLight.intensity = active ? (focused ? 3.8 : 2.8) * flick : 0;
       },
     });
   }
