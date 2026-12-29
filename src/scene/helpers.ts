@@ -639,10 +639,10 @@ export function createRealisticFire(options: {
     group.add(createBox(0.72 * scale, 0.03 * scale, 0.03 * scale, ironMat, 0, 0.06 * scale, 0.22 * scale));
   }
 
-  // 6 volumetric-feeling overlapping flame tongues
+  // 4 overlapping flame tongues (optimized fill rate for smooth Chrome FPS)
   const flameMats: THREE.ShaderMaterial[] = [];
-  const planeGeo = new THREE.PlaneGeometry(0.72 * scale, 0.88 * scale, 8, 12);
-  const angles = [0, 0.52, -0.52, 1.04, -1.04, Math.PI / 2];
+  const planeGeo = new THREE.PlaneGeometry(0.72 * scale, 0.88 * scale, 6, 8);
+  const angles = [0, 0.78, -0.78, Math.PI / 2];
   angles.forEach((ang, idx) => {
     const mat = createFlameMaterial();
     mat.uniforms.uSeed.value = idx * 2.17;
@@ -654,13 +654,13 @@ export function createRealisticFire(options: {
       ((idx % 3) - 1) * 0.04 * scale
     );
     mesh.rotation.y = ang;
-    const hScale = idx < 2 ? 1.08 : idx < 4 ? 0.92 : 0.82;
-    mesh.scale.set(idx < 2 ? 1.0 : 0.86, hScale, 1);
+    const hScale = idx < 2 ? 1.08 : 0.88;
+    mesh.scale.set(idx < 2 ? 1.0 : 0.88, hScale, 1);
     group.add(mesh);
   });
 
   // Soft rising sparks / glowing embers
-  const emberCount = options.emberCount ?? 36;
+  const emberCount = Math.min(options.emberCount ?? 20, 20);
   const emberPos = new Float32Array(emberCount * 3);
   const emberSeeds = new Float32Array(emberCount * 3);
   for (let i = 0; i < emberCount; i++) {

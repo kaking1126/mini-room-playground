@@ -154,7 +154,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               <button
                 className={`icon-btn ${audioMode === 'fireplace' ? 'active' : ''}`}
                 onClick={() => onSelectAudio('fireplace')}
-                title="Crackling fireplace"
+                title="Fireplace sound (plays only when zoomed into an indoor fireplace)"
               >
                 <Flame size={14} />
                 <span>Fireplace</span>

@@ -12,6 +12,8 @@ import type {
   WeatherType,
 } from './types';
 
+const INDOOR_FIREPLACE_IDS = new Set(['jp-irori', 'cn-brazier', 'eu-fireplace', 'us-fireplace']);
+
 export default function App() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<RoomEngine | null>(null);
@@ -20,7 +22,7 @@ export default function App() {
   const [style, setStyle] = useState<HousingStyle>('japanese');
   const [palette, setPalette] = useState<PalettePreset>(getStyleMeta('japanese').palettes[0]);
   const [weather, setWeather] = useState<WeatherType>('clear');
-  const [audioMode, setAudioMode] = useState<AudioMode>('off');
+  const [audioMode, setAudioMode] = useState<AudioMode>('fireplace');
   const [viewMode, setViewMode] = useState<ViewMode>('street');
   const [isReady, setIsReady] = useState(false);
   const [loadPercent, setLoadPercent] = useState(0);
@@ -86,9 +88,25 @@ export default function App() {
     };
   }, []);
 
+  // Gate fireplace crackling audio so it plays ONLY when zoomed into an active indoor fireplace
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audioMode === 'music') {
+      audio.setMode('music');
+    } else if (audioMode === 'fireplace') {
+      const inFireplace =
+        focusedItem !== null &&
+        INDOOR_FIREPLACE_IDS.has(focusedItem.id) &&
+        Boolean(itemActive[focusedItem.id]);
+      audio.setMode(inFireplace ? 'fireplace' : 'off');
+    } else {
+      audio.setMode('off');
+    }
+  }, [audioMode, focusedItem, itemActive]);
+
   const handleSelectAudio = (next: AudioMode) => {
     setAudioMode(next);
-    audioRef.current?.setMode(next);
   };
 
   const handleSelectViewMode = (next: ViewMode) => {

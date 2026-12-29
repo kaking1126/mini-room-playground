@@ -1,23 +1,220 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { TimeOfDay, WeatherType } from '../types';
 import { attachModel, createPolyHavenPBR } from './assets';
 import { createBox, DIORAMA_D, HOUSE_X, INDOOR_CX, OUTDOOR_CX } from './helpers';
+import { createSkyGradientMaterial } from './shaders';
 
 export interface StreetEnvironmentHandle {
   group: THREE.Group;
-  update: (elapsed: number, timeOfDay: TimeOfDay, weather: WeatherType) => void;
+  update: (
+    elapsed: number,
+    timeOfDay: TimeOfDay,
+    weather: WeatherType,
+    activeHouseX?: number
+  ) => void;
 }
 
 const STREET_W = 76;
+const LAMP_POSITIONS = [-28, -14, 0, 14, 28];
+
+/** Procedural soft crescent moon texture (low brightness, clear moon shape, subtle craters) */
+function createCrescentMoonTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Outer pale silver-cream disc
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(128, 128, 108, 0, Math.PI * 2);
+  ctx.clip();
+
+  const grad = ctx.createRadialGradient(98, 110, 12, 128, 128, 114);
+  grad.addColorStop(0, '#eef3fa');
+  grad.addColorStop(0.55, '#c8d2e2');
+  grad.addColorStop(1, '#98a6bd');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle lunar maria craters
+  ctx.fillStyle = 'rgba(110, 124, 148, 0.28)';
+  [
+    [82, 106, 22],
+    [104, 162, 18],
+    [68, 148, 13],
+    [118, 84, 14],
+    [96, 128, 10],
+  ].forEach(([mx, my, r]) => {
+    ctx.beginPath();
+    ctx.arc(mx, my, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Soft shadowed dark limb carving a crisp crescent silhouette
+  const shadow = ctx.createRadialGradient(168, 112, 62, 162, 114, 102);
+  shadow.addColorStop(0, '#090e1c');
+  shadow.addColorStop(0.82, '#090e1c');
+  shadow.addColorStop(0.95, 'rgba(9, 14, 28, 0.65)');
+  shadow.addColorStop(1, 'rgba(9, 14, 28, 0)');
+  ctx.fillStyle = shadow;
+  ctx.beginPath();
+  ctx.arc(166, 114, 98, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Soft additive headlight beam texture (zero extra PointLights!) */
+function createHeadlightBeamTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 32, 128, 32);
+  grad.addColorStop(0, 'rgba(255, 240, 195, 0.48)');
+  grad.addColorStop(0.45, 'rgba(255, 232, 175, 0.16)');
+  grad.addColorStop(1, 'rgba(255, 232, 175, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(0, 18);
+  ctx.lineTo(128, 0);
+  ctx.lineTo(128, 64);
+  ctx.lineTo(0, 46);
+  ctx.closePath();
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+interface CarActor {
+  group: THREE.Group;
+  lane: 0 | 1;
+  dir: 1 | -1;
+  speed: number;
+  cooldown: number;
+  active: boolean;
+}
+
+function createCarMesh(paintHex: string, beamTex: THREE.CanvasTexture): THREE.Group {
+  const car = new THREE.Group();
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: paintHex,
+    roughness: 0.34,
+    metalness: 0.55,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#1b2636',
+    roughness: 0.18,
+    metalness: 0.72,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({ color: '#181a1f', roughness: 0.9 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#b8bec7', metalness: 0.8, roughness: 0.3 });
+
+  // Lower body chassis
+  const chassis = new THREE.Mesh(new RoundedBoxGeometry(3.55, 0.62, 1.56, 2, 0.12), paintMat);
+  chassis.position.y = 0.52;
+  chassis.castShadow = true;
+  car.add(chassis);
+
+  // Upper cabin
+  const cabin = new THREE.Mesh(new RoundedBoxGeometry(1.88, 0.52, 1.34, 2, 0.14), glassMat);
+  cabin.position.set(-0.18, 1.0, 0);
+  car.add(cabin);
+
+  // 4 wheels with hubcaps
+  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14);
+  wheelGeo.rotateX(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.24, 10);
+  rimGeo.rotateX(Math.PI / 2);
+  [
+    [-1.08, 0.76],
+    [1.08, 0.76],
+    [-1.08, -0.76],
+    [1.08, -0.76],
+  ].forEach(([wx, wz]) => {
+    const tire = new THREE.Mesh(wheelGeo, tireMat);
+    tire.position.set(wx, 0.32, wz);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.set(wx, 0.32, wz);
+    car.add(tire, rim);
+  });
+
+  // Glowing front headlights (car faces +X in local space)
+  const headMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d4',
+    emissive: '#ffe4a3',
+    emissiveIntensity: 2.6,
+  });
+  [-0.5, 0.5].forEach((hz) => {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.26), headMat);
+    h.position.set(1.77, 0.54, hz);
+    car.add(h);
+  });
+
+  // Glowing red rear taillights
+  const tailMat = new THREE.MeshStandardMaterial({
+    color: '#ff4b3b',
+    emissive: '#ff2e1f',
+    emissiveIntensity: 2.2,
+  });
+  [-0.52, 0.52].forEach((tz) => {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.28), tailMat);
+    t.position.set(-1.77, 0.56, tz);
+    car.add(t);
+  });
+
+  // Soft additive headlight beam projected on the road (no dynamic PointLight cost!)
+  const beamMat = new THREE.MeshBasicMaterial({
+    map: beamTex,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.2), beamMat);
+  beam.rotation.x = -Math.PI / 2;
+  beam.position.set(4.3, 0.04, 0);
+  car.add(beam);
+
+  return car;
+}
 
 /**
  * Continuous 4-house residential street block holding all 4 two-story houses side-by-side:
  *   Japanese (-21) | Chinese (-7) | European (+7) | American (+21)
- * Includes full-street Rain, Snow & Night Fireflies spanning x in [-38, +38].
+ * Includes starry night sky dome, soft crescent moon, full-street Rain/Snow/Fireflies,
+ * culled streetlamp PointLights, and random passing cars.
  */
 export function createStreetEnvironment(): StreetEnvironmentHandle {
   const group = new THREE.Group();
   group.name = 'neighborhood_street';
+
+  // === Starry Night Sky Dome & Soft Crescent Moon (replaces bright HDRI sun glare) ===
+  const skyMat = createSkyGradientMaterial('#060914', '#141f38');
+  skyMat.uniforms.uStars.value = 1.0;
+  skyMat.side = THREE.BackSide;
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(95, 24, 16), skyMat);
+  group.add(skyDome);
+
+  // Soft low-brightness crescent moon clearly visible above the skyline
+  const moonTex = createCrescentMoonTexture();
+  const moonMat = new THREE.MeshBasicMaterial({
+    map: moonTex,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  const moon = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2), moonMat);
+  moon.position.set(-4.0, 22.5, -52.0);
+  group.add(moon);
 
   // Wide earth/grass lot spanning all 4 houses
   const grassMat = new THREE.MeshStandardMaterial({
@@ -83,10 +280,10 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
     group.add(walkToDoor, walkToGarden);
   });
 
-  // 5 streetlamps evenly spaced along the sidewalk
+  // 5 streetlamps (only the 2 closest to activeHouseX keep PointLight enabled for performance!)
   const lampLights: THREE.PointLight[] = [];
   const lampBulbs: THREE.MeshStandardMaterial[] = [];
-  [-28, -14, 0, 14, 28].forEach((lx) => {
+  LAMP_POSITIONS.forEach((lx) => {
     attachModel('street_lamp_01', {
       targetHeight: 4.15,
       pos: [lx, -0.26, 4.45],
@@ -100,7 +297,7 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
       roughness: 0.2,
     });
     lampBulbs.push(bulbMat);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), bulbMat);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), bulbMat);
     glow.position.set(lx, 3.55, 4.45);
     group.add(glow);
 
@@ -120,8 +317,34 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
     });
   });
 
-  // === Full-Street Weather System (x in [-38, +38], z in [-6, +16], y in [0, 11.5]) ===
-  const rainCount = 900;
+  // === Random Passing Cars (4-car pool across 2 lanes) ===
+  const beamTex = createHeadlightBeamTexture();
+  const carColors = ['#2c3e55', '#6e2629', '#8d949c', '#2d4a3a'];
+  const cars: CarActor[] = carColors.map((col, idx) => {
+    const lane: 0 | 1 = idx % 2 === 0 ? 0 : 1;
+    const dir: 1 | -1 = lane === 0 ? 1 : -1;
+    const mesh = createCarMesh(col, beamTex);
+    mesh.position.set(
+      dir === 1 ? -44 : 44,
+      -0.35,
+      lane === 0 ? 8.6 : 6.2
+    );
+    mesh.rotation.y = dir === 1 ? 0 : Math.PI;
+    mesh.visible = false;
+    group.add(mesh);
+
+    return {
+      group: mesh,
+      lane,
+      dir,
+      speed: 6.4 + Math.random() * 4.0,
+      cooldown: 0.6 + idx * 1.9,
+      active: false,
+    };
+  });
+
+  // === Optimized Full-Street Weather System ===
+  const rainCount = 550;
   const rainPos = new Float32Array(rainCount * 6);
   const rainSeeds = new Float32Array(rainCount * 3);
   for (let i = 0; i < rainCount; i++) {
@@ -140,7 +363,7 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   rainLines.visible = false;
   group.add(rainLines);
 
-  const snowCount = 850;
+  const snowCount = 520;
   const snowPos = new Float32Array(snowCount * 3);
   const snowSeeds = new Float32Array(snowCount * 3);
   for (let i = 0; i < snowCount; i++) {
@@ -160,8 +383,8 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   snowPoints.visible = false;
   group.add(snowPoints);
 
-  // Subtle warm night fireflies drifting across yards & sidewalk when clear
-  const fireflyCount = 90;
+  // Subtle warm night fireflies when clear
+  const fireflyCount = 72;
   const fireflyPos = new Float32Array(fireflyCount * 3);
   const fireflySeeds = new Float32Array(fireflyCount * 3);
   for (let i = 0; i < fireflyCount; i++) {
@@ -182,16 +405,50 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   const fireflies = new THREE.Points(fireflyGeo, fireflyMat);
   group.add(fireflies);
 
+  let lastElapsed = 0;
+
   return {
     group,
-    update(elapsed, _timeOfDay, weather) {
+    update(elapsed, _timeOfDay, weather, activeHouseX = -21) {
+      const dt = Math.min(Math.max(elapsed - lastElapsed, 0), 0.05);
+      lastElapsed = elapsed;
+
+      skyMat.uniforms.uTime.value = elapsed;
+
+      // Enable PointLight only on the 2 closest streetlamps for smooth Chrome FPS
+      const sortedIndices = LAMP_POSITIONS
+        .map((lx, i) => ({ i, d: Math.abs(lx - activeHouseX) }))
+        .sort((a, b) => a.d - b.d);
+      const nearestTwo = new Set([sortedIndices[0].i, sortedIndices[1].i]);
+
       const flicker = 0.96 + Math.sin(elapsed * 2.4) * 0.04;
-      lampLights.forEach((l) => {
-        l.intensity = 6.5 * flicker;
+      lampLights.forEach((l, i) => {
+        l.visible = nearestTwo.has(i);
+        if (l.visible) l.intensity = 6.5 * flicker;
       });
       lampBulbs.forEach((b) => {
         b.emissiveIntensity = 2.1 * flicker;
       });
+
+      // Animate random passing cars
+      for (const car of cars) {
+        if (!car.active) {
+          car.cooldown -= dt;
+          if (car.cooldown <= 0) {
+            car.active = true;
+            car.group.visible = true;
+            car.speed = 6.0 + Math.random() * 4.5;
+            car.group.position.x = car.dir === 1 ? -44 : 44;
+          }
+          continue;
+        }
+        car.group.position.x += car.dir * car.speed * dt;
+        if (Math.abs(car.group.position.x) > 45) {
+          car.active = false;
+          car.group.visible = false;
+          car.cooldown = 1.5 + Math.random() * 5.0;
+        }
+      }
 
       // Wet reflective street surface during rain
       const isRain = weather === 'rain';

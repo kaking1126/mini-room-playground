@@ -127,9 +127,10 @@ export class RoomEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = TIME_PRESETS.night.exposure;
     this.container.appendChild(this.renderer.domElement);
@@ -142,11 +143,11 @@ export class RoomEngine {
     this.scene.environment = this.envRT.texture;
     roomEnv.dispose();
 
-    // Selective bloom for fireplaces, lanterns, string lights & bulbs
+    // Selective bloom at HALF resolution for 4× lower GPU fill cost
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
+      new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
       0.38,
       0.52,
       0.86
@@ -170,7 +171,7 @@ export class RoomEngine {
     this.hemiLight = new THREE.HemisphereLight('#c8e4ff', '#5e493b', 0.65);
     this.keyLight = new THREE.DirectionalLight('#ffd19e', 1.9);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 1;
     this.keyLight.shadow.camera.far = 48;
     const d = 12.5;
@@ -227,8 +228,10 @@ export class RoomEngine {
 
     this.currentStyle = initialStyle;
     this.updateKeyLightForHouse(initialStyle);
+    this.syncActiveHouseLights();
     this.applyLighting();
     this.applyHDRI();
+    this.refreshShadows();
 
     const activeHouse = this.houses.get(initialStyle);
     if (activeHouse) {
@@ -316,6 +319,8 @@ export class RoomEngine {
     next.setViewMode?.(this.viewMode);
 
     this.updateKeyLightForHouse(style);
+    this.syncActiveHouseLights();
+    this.refreshShadows();
     this.callbacks.onItemsChanged(next.items.map((i) => i.meta));
 
     const goal = getCameraGoal(style, this.viewMode);
@@ -351,18 +356,35 @@ export class RoomEngine {
       }
     }
     this.isTransitioning = true;
+    this.refreshShadows();
     this.callbacks.onViewModeChange?.(mode);
   }
 
   public setPalette(palette: PalettePreset): void {
     this.getActiveRoom()?.applyPalette(palette);
+    this.refreshShadows();
+  }
+
+  private refreshShadows(): void {
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Enable PointLights only on the active house to cut fragment-shader cost by ~4× */
+  private syncActiveHouseLights(): void {
+    this.houses.forEach((house, style) => {
+      const isActive = style === this.currentStyle;
+      house.root.traverse((obj) => {
+        if (obj instanceof THREE.PointLight) {
+          obj.visible = isActive;
+        }
+      });
+    });
   }
 
   private applyHDRI(): void {
     loadHDRI('night', this.pmrem)
       .then((tex) => {
         if (!this.disposed) {
-          this.scene.background = tex;
           this.scene.environment = tex;
         }
       })
@@ -387,9 +409,8 @@ export class RoomEngine {
     this.fillLight.intensity = p.fillIntensity;
     this.renderer.toneMappingExposure = p.exposure;
     this.scene.environmentIntensity = 0.28;
-    this.scene.backgroundBlurriness = 0.22;
-    this.scene.backgroundIntensity = 0.65;
-    this.bloomPass.strength = 0.56;
+    this.scene.background = new THREE.Color('#090e1c');
+    this.bloomPass.strength = 0.52;
   }
 
   public focusItem(itemId: string): void {
@@ -585,7 +606,7 @@ export class RoomEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
-    this.bloomPass.setSize(w, h);
+    this.bloomPass.setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
   };
 
   private animate = (): void => {
@@ -595,24 +616,24 @@ export class RoomEngine {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.getElapsedTime();
 
-    this.street?.update(elapsed, this.timeOfDay, this.weather);
+    this.street?.update(elapsed, this.timeOfDay, this.weather, HOUSE_X[this.currentStyle]);
 
-    // Keep all 4 houses animated simultaneously along the street
-    this.houses.forEach((house, style) => {
-      house.update(dt, elapsed, this.timeOfDay, this.weather);
-      const isFocusedHouse = style === this.currentStyle;
-      for (const item of house.items) {
+    // Animate only the active house items for 4× smoother Chrome performance
+    const activeHouse = this.houses.get(this.currentStyle);
+    if (activeHouse) {
+      activeHouse.update(dt, elapsed, this.timeOfDay, this.weather);
+      for (const item of activeHouse.items) {
         item.update(
           dt,
           elapsed,
           Boolean(this.itemActive[item.meta.id]),
-          isFocusedHouse && this.focusedId === item.meta.id,
+          this.focusedId === item.meta.id,
           this.itemCycle[item.meta.id] ?? 0,
           this.timeOfDay,
           this.weather
         );
       }
-    });
+    }
 
     if (this.isTransitioning) {
       const alpha = Math.min(1, dt * 4.8);

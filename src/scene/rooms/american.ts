@@ -462,8 +462,12 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
       hitObjects: [g],
       update(_dt, elapsed, active, _focused, cycleIndex) {
         if (active) {
-          drawTVFrame(tvCtx, cycleIndex, elapsed);
-          tvTex.needsUpdate = true;
+          const lastDraw = (g.userData.lastTvDraw as number | undefined) ?? -1;
+          if (elapsed - lastDraw >= 0.083) {
+            g.userData.lastTvDraw = elapsed;
+            drawTVFrame(tvCtx, cycleIndex, elapsed);
+            tvTex.needsUpdate = true;
+          }
         }
         screenMat.emissiveIntensity = active ? 0.95 : 0.05;
       },
