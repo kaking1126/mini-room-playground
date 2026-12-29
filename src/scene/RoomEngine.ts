@@ -35,6 +35,7 @@ export interface RoomEngineCallbacks {
   onStyleChange?: (style: HousingStyle) => void;
   onLoadProgress?: (percent: number, label: string) => void;
   onReady?: () => void;
+  onCarBeep?: () => void;
 }
 
 function getCameraGoal(style: HousingStyle, mode: ViewMode): { pos: THREE.Vector3; target: THREE.Vector3 } {
@@ -216,9 +217,32 @@ export class RoomEngine {
 
     this.currentStyle = initialStyle;
     this.updateKeyLightForHouse(initialStyle);
-    this.syncVisibilityAndLights();
     this.applyLighting();
     this.applyHDRI();
+
+    // Store base intensities on all PointLights so we NEVER toggle .visible (zero shader recompile!)
+    this.houses.forEach((house) => {
+      house.root.traverse((obj) => {
+        if (obj instanceof THREE.PointLight) {
+          obj.userData.baseIntensity = obj.intensity;
+          obj.visible = true;
+        }
+      });
+    });
+
+    // Pre-warm ALL interior GLTF textures & PBR shaders while loading screen is still up
+    this.callbacks.onLoadProgress?.(98, 'compiling shaders');
+    this.houses.forEach((house) => {
+      house.root.visible = true;
+      house.setViewMode?.('inside');
+    });
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+    this.houses.forEach((house) => {
+      house.setViewMode?.('street');
+    });
+
+    this.syncVisibilityAndLights();
     this.refreshShadows();
 
     const activeHouse = this.houses.get(initialStyle);
@@ -362,7 +386,7 @@ export class RoomEngine {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  /** Hide non-active houses while zoomed in + cap active PointLights to at most 3 */
+  /** Hide non-active houses while zoomed in + zero inactive PointLight intensity (no shader recompile!) */
   private syncVisibilityAndLights(): void {
     const insideMode = this.viewMode === 'inside' || this.focusedId !== null;
     this.houses.forEach((house, style) => {
@@ -378,15 +402,15 @@ export class RoomEngine {
 
       if (!isActive) {
         lights.forEach((l) => {
-          l.visible = false;
+          l.intensity = 0;
         });
       } else {
-        // Keep only the 3 brightest PointLights enabled (emissive bulbs/flames remain glowing)
+        // Restore at most the 3 brightest PointLights on the active house
         const ranked = lights
-          .map((l) => ({ l, score: l.intensity }))
-          .sort((a, b) => b.score - a.score);
-        ranked.forEach(({ l }, idx) => {
-          l.visible = idx < 3;
+          .map((l) => ({ l, base: (l.userData.baseIntensity as number | undefined) ?? l.intensity }))
+          .sort((a, b) => b.base - a.base);
+        ranked.forEach(({ l, base }, idx) => {
+          l.intensity = idx < 3 ? base : 0;
         });
       }
     });
@@ -538,7 +562,38 @@ export class RoomEngine {
   }
 
   private handlePointerMove = (e: PointerEvent): void => {
-    if (this.focusedId || this.viewMode === 'street') return;
+    if (this.focusedId) return;
+
+    if (this.viewMode === 'street') {
+      if (this.street) {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+
+        let hitLamp: number | null = null;
+        for (let i = 0; i < this.street.lampGroups.length; i++) {
+          const hits = this.raycaster.intersectObject(this.street.lampGroups[i], true);
+          if (hits.length > 0) {
+            hitLamp = i;
+            break;
+          }
+        }
+        this.street.setHoveredLamp(hitLamp);
+
+        // Show pointer cursor when hovering a streetlamp or active car
+        const activeCars = this.street.carGroups.filter((c) => c.visible);
+        const hoveringCar =
+          activeCars.length > 0 && this.raycaster.intersectObjects(activeCars, true).length > 0;
+        this.renderer.domElement.style.cursor =
+          hitLamp !== null || hoveringCar ? 'pointer' : '';
+      }
+      return;
+    }
+
+    this.street?.setHoveredLamp(null);
+    this.renderer.domElement.style.cursor = '';
+
     const hit = this.findItemUnderPointer(e.clientX, e.clientY);
     if (hit) {
       if (this.hoveredId !== hit.meta.id) {
@@ -554,6 +609,8 @@ export class RoomEngine {
   };
 
   private handlePointerLeave = (): void => {
+    this.street?.setHoveredLamp(null);
+    this.renderer.domElement.style.cursor = '';
     if (this.hoveredId) {
       this.hoveredId = null;
       this.clearHoverHighlight();
@@ -576,7 +633,21 @@ export class RoomEngine {
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointer, this.camera);
 
-      // Raycast across ALL 4 houses on the street
+      // 1. Check active passing cars first: clicking a car plays "beep-beep!" + flashes headlights
+      if (this.street) {
+        for (let i = 0; i < this.street.carGroups.length; i++) {
+          const car = this.street.carGroups[i];
+          if (!car.visible) continue;
+          const carHits = this.raycaster.intersectObject(car, true);
+          if (carHits.length > 0) {
+            this.street.flashCarHonk(i);
+            this.callbacks.onCarBeep?.();
+            return;
+          }
+        }
+      }
+
+      // 2. Raycast across ALL 4 houses on the street
       let closestStyle: HousingStyle | null = null;
       let closestDist = Infinity;
       this.houses.forEach((house, style) => {

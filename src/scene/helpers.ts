@@ -174,26 +174,78 @@ export function createIndoorOutdoorShell(options: {
   // Wooden threshold step between indoor & outdoor
   group.add(createBox(0.32, 0.06, DIORAMA_D, options.trimMat, PARTITION_X, -0.02, 0));
 
-  // === Interior Wooden Staircase (Level 1 -> Level 2) ===
+  // === Solid Interior Wooden Staircase (Level 1 -> Level 2) with Stairwell Cutout ===
   const stairGroup = new THREE.Group();
-  const stairX = PARTITION_X - 0.58;
+  const stairW = 0.84;
+  const stairX = PARTITION_X - 0.48;
+  const zBottom = 1.75;
+  const zTop = -1.85;
+  const runLen = zBottom - zTop; // 3.60
   const numSteps = 12;
+  const stepRise = LEVEL2_Y / numSteps;
+  const stepRun = runLen / numSteps;
+  const pitch = Math.atan2(LEVEL2_Y, runLen);
+
+  // Two solid diagonal stringer beams flanking the steps
+  const stringerLen = Math.hypot(LEVEL2_Y, runLen);
+  const stringerMidZ = (zBottom + zTop) * 0.5;
+  [-stairW / 2 + 0.04, stairW / 2 - 0.04].forEach((ox) => {
+    const stringer = createBox(0.08, 0.22, stringerLen, options.trimMat, stairX + ox, LEVEL2_Y * 0.5 - 0.08, stringerMidZ);
+    stringer.rotation.x = pitch;
+    stairGroup.add(stringer);
+  });
+
+  // Closed risers + overhanging treads seated cleanly onto stringers
   for (let i = 0; i < numSteps; i++) {
-    const sy = ((i + 1) / numSteps) * LEVEL2_Y - 0.04;
-    const sz = -halfD + 0.55 + i * ((DIORAMA_D - 1.55) / numSteps);
-    stairGroup.add(createBox(0.76, 0.09, 0.36, options.trimMat, stairX, sy, sz));
+    const treadY = (i + 1) * stepRise - 0.025;
+    const treadZ = zBottom - (i + 0.5) * stepRun;
+    // Tread
+    stairGroup.add(createBox(stairW + 0.04, 0.055, stepRun + 0.05, options.trimMat, stairX, treadY, treadZ));
+    // Solid riser beneath front edge
+    stairGroup.add(createBox(stairW - 0.02, stepRise, 0.04, options.wallBackMat, stairX, i * stepRise + stepRise * 0.5, treadZ + stepRun * 0.46));
   }
-  // Diagonal stair handrail
-  const railLen = Math.hypot(LEVEL2_Y, DIORAMA_D - 1.55);
-  const rail = createBox(0.05, 0.06, railLen, options.trimMat, stairX - 0.36, LEVEL2_Y * 0.5 + 0.62, -halfD + 0.55 + (DIORAMA_D - 1.55) * 0.5);
-  rail.rotation.x = Math.atan2(LEVEL2_Y, DIORAMA_D - 1.55);
+
+  // Properly aligned wooden handrail, newel posts & vertical balusters
+  const railX = stairX - stairW / 2 + 0.02;
+  const stairRailH = 0.82;
+  const rail = createBox(0.065, 0.065, stringerLen + 0.14, options.trimMat, railX, LEVEL2_Y * 0.5 + stairRailH, stringerMidZ);
+  rail.rotation.x = pitch;
   stairGroup.add(rail);
+
+  // Bottom and top newel posts
+  stairGroup.add(createBox(0.11, stairRailH + 0.12, 0.11, options.trimMat, railX, (stairRailH + 0.12) * 0.5, zBottom + 0.02));
+  stairGroup.add(createBox(0.11, stairRailH + 0.12, 0.11, options.trimMat, railX, LEVEL2_Y + (stairRailH + 0.12) * 0.5, zTop - 0.02));
+
+  // Vertical balusters
+  for (let i = 1; i < numSteps; i += 2) {
+    const by = (i + 0.5) * stepRise;
+    const bz = zBottom - (i + 0.5) * stepRun;
+    stairGroup.add(createBox(0.04, stairRailH, 0.04, options.trimMat, railX, by + stairRailH * 0.5, bz));
+  }
   group.add(stairGroup);
 
-  // === LEVEL 2: Upper Floor Slab, Balcony, Walls & Trim (y = LEVEL2_Y .. TOTAL_H) ===
-  const l2Floor = createBox(INDOOR_W, 0.14, DIORAMA_D, options.indoorFloorMat, INDOOR_CX, LEVEL2_Y - 0.05, 0);
-  l2Floor.castShadow = true;
-  group.add(l2Floor);
+  // === LEVEL 2: Upper Floor Slab (with real stairwell cutout), Balcony, Walls & Trim ===
+  const stairWellX = stairX - stairW / 2 - 0.06; // ~ -0.46
+  const mainL2W = stairWellX - (-TOTAL_W / 2); // left floor spans [-5.1, -0.46]
+  const l2MainFloor = createBox(mainL2W, 0.14, DIORAMA_D, options.indoorFloorMat, -TOTAL_W / 2 + mainL2W / 2, LEVEL2_Y - 0.05, 0);
+  l2MainFloor.castShadow = true;
+  group.add(l2MainFloor);
+
+  // Small rear landing connecting top of stairs into Level 2
+  const landingW = PARTITION_X - stairWellX;
+  const landingD = zTop - (-halfD); // from back wall (-2.9) to top step (-1.85)
+  if (landingD > 0.1) {
+    const l2Landing = createBox(landingW, 0.14, landingD, options.indoorFloorMat, stairWellX + landingW / 2, LEVEL2_Y - 0.05, -halfD + landingD / 2);
+    l2Landing.castShadow = true;
+    group.add(l2Landing);
+  }
+  // Small front strip bridging stairwell front to front wall
+  const frontStripD = halfD - zBottom;
+  if (frontStripD > 0.1) {
+    const l2FrontStrip = createBox(landingW, 0.14, frontStripD, options.indoorFloorMat, stairWellX + landingW / 2, LEVEL2_Y - 0.05, zBottom + frontStripD / 2);
+    l2FrontStrip.castShadow = true;
+    group.add(l2FrontStrip);
+  }
 
   // 2nd-floor balcony / veranda extending 1.35 over outdoor garden side
   const balcW = 1.35;

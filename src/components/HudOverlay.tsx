@@ -6,6 +6,7 @@ import {
   Compass,
   DoorOpen,
   Flame,
+  Gamepad2,
   Home,
   Music,
   Palette,
@@ -25,6 +26,7 @@ import type {
   ViewMode,
   WeatherType,
 } from '../types';
+import { getMiniGameForItem, MiniGamePanel } from './MiniGamePanel';
 
 interface HudOverlayProps {
   style: HousingStyle;
@@ -48,6 +50,8 @@ interface HudOverlayProps {
   onExitFocus: () => void;
   onToggleItem: (itemId: string) => void;
   onCycleItem: (itemId: string) => void;
+  onPlayChime: (freq: number) => void;
+  onPlayFireWhoosh: () => void;
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -72,10 +76,18 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onExitFocus,
   onToggleItem,
   onCycleItem,
+  onPlayChime,
+  onPlayFireWhoosh,
 }) => {
   const styleMeta = getStyleMeta(style);
   const focusedIsActive = focusedItem ? Boolean(itemActive[focusedItem.id]) : false;
   const focusedCycleIdx = focusedItem ? itemCycle[focusedItem.id] ?? 0 : 0;
+  const miniGameKind = focusedItem ? getMiniGameForItem(focusedItem.id) : null;
+  const [gameOpen, setGameOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    setGameOpen(false);
+  }, [focusedItem?.id]);
 
   return (
     <>
@@ -244,7 +256,23 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                       {focusedItem.cycleLabels?.[focusedCycleIdx]}
                     </span>
                   )}
+                {miniGameKind && (
+                  <button
+                    className={`action-secondary ${gameOpen ? 'mg-toggle-on' : ''}`}
+                    onClick={() => setGameOpen((v) => !v)}
+                  >
+                    <Gamepad2 size={14} />
+                    <span>{gameOpen ? 'Hide Game' : 'Mini-Game'}</span>
+                  </button>
+                )}
               </div>
+              {miniGameKind && gameOpen && (
+                <MiniGamePanel
+                  kind={miniGameKind}
+                  onPlayChime={onPlayChime}
+                  onPlayFireWhoosh={onPlayFireWhoosh}
+                />
+              )}
             </div>
           ) : (
             <div className="glass-panel style-switcher hud-interactive" role="tablist">

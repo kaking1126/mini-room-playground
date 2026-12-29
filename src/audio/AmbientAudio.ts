@@ -209,6 +209,93 @@ export class AmbientAudio {
     }
   }
 
+  /** Realistic dual-tone double-honk car horn ("beep-beep!") */
+  public playCarHorn(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+    const pulses = [0, 0.17];
+    pulses.forEach((offset) => {
+      const start = now + offset;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1100;
+      bp.Q.value = 1.1;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(0.28, start + 0.015);
+      g.gain.setValueAtTime(0.26, start + 0.095);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.125);
+
+      bp.connect(g);
+      g.connect(this.masterGain!);
+
+      [440, 554.37].forEach((freq) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = freq;
+        osc.connect(bp);
+        osc.start(start);
+        osc.stop(start + 0.14);
+      });
+    });
+  }
+
+  /** Warm pentatonic chime note for indoor mini-games */
+  public playChimeNote(freq: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.22, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+    g.connect(this.masterGain);
+
+    const o1 = ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.value = freq;
+    const o2 = ctx.createOscillator();
+    o2.type = 'triangle';
+    o2.frequency.value = freq * 2;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.28;
+    o1.connect(g);
+    o2.connect(g2);
+    g2.connect(g);
+    o1.start(now);
+    o2.start(now);
+    o1.stop(now + 0.6);
+    o2.stop(now + 0.6);
+  }
+
+  /** Short warm whoosh burst when stoking the fireplace in the mini-game */
+  public playFireWhoosh(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 0.26);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(280, now);
+    lp.frequency.exponentialRampToValueAtTime(1200, now + 0.09);
+    lp.frequency.exponentialRampToValueAtTime(220, now + 0.26);
+    const g = ctx.createGain();
+    g.gain.value = 0.34;
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
   public dispose(): void {
     this.mode = 'off';
     this.stopFireplace();

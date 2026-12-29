@@ -54,6 +54,7 @@ export default function App() {
         setLoadLabel(label);
       },
       onReady: () => setIsReady(true),
+      onCarBeep: () => audioRef.current?.playCarHorn(),
     });
     engineRef.current = engine;
     return () => {
@@ -169,6 +170,8 @@ export default function App() {
         onExitFocus={() => engineRef.current?.exitFocus()}
         onToggleItem={(id) => engineRef.current?.toggleItemActive(id)}
         onCycleItem={(id) => engineRef.current?.cycleItemVariant(id)}
+        onPlayChime={(freq) => audioRef.current?.playChimeNote(freq)}
+        onPlayFireWhoosh={() => audioRef.current?.playFireWhoosh()}
       />
     </div>
   );

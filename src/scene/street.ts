@@ -7,6 +7,10 @@ import { createSkyGradientMaterial } from './shaders';
 
 export interface StreetEnvironmentHandle {
   group: THREE.Group;
+  carGroups: THREE.Group[];
+  lampGroups: THREE.Group[];
+  flashCarHonk: (carIndex: number) => void;
+  setHoveredLamp: (lampIndex: number | null) => void;
   update: (
     elapsed: number,
     timeOfDay: TimeOfDay,
@@ -102,9 +106,14 @@ interface CarActor {
   speed: number;
   cooldown: number;
   active: boolean;
+  honkTimer: number;
+  beamMat: THREE.MeshBasicMaterial;
 }
 
-function createCarMesh(paintHex: string, beamTex: THREE.CanvasTexture): THREE.Group {
+function createCarMesh(
+  paintHex: string,
+  beamTex: THREE.CanvasTexture
+): { group: THREE.Group; beamMat: THREE.MeshBasicMaterial } {
   const car = new THREE.Group();
   const paintMat = new THREE.MeshStandardMaterial({
     color: paintHex,
@@ -185,7 +194,7 @@ function createCarMesh(paintHex: string, beamTex: THREE.CanvasTexture): THREE.Gr
   beam.position.set(4.3, 0.04, 0);
   car.add(beam);
 
-  return car;
+  return { group: car, beamMat };
 }
 
 /**
@@ -306,15 +315,19 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
     group.add(walkToDoor, walkToGarden);
   });
 
-  // 5 streetlamps (only the 2 closest to activeHouseX keep PointLight enabled for performance!)
+  // 5 streetlamps wrapped in raycastable lampGroups (control via intensity=0, never visible=false!)
+  const lampGroups: THREE.Group[] = [];
   const lampLights: THREE.PointLight[] = [];
   const lampBulbs: THREE.MeshStandardMaterial[] = [];
+  let hoveredLampIndex: number | null = null;
   LAMP_POSITIONS.forEach((lx) => {
+    const lg = new THREE.Group();
+    lg.position.set(lx, -0.26, 4.45);
     attachModel('street_lamp_01', {
       targetHeight: 4.15,
-      pos: [lx, -0.26, 4.45],
+      pos: [0, 0, 0],
       rotY: 0,
-      parent: group,
+      parent: lg,
     });
     const bulbMat = new THREE.MeshStandardMaterial({
       color: '#fff2cc',
@@ -323,11 +336,22 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
       roughness: 0.2,
     });
     lampBulbs.push(bulbMat);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), bulbMat);
-    glow.position.set(lx, 3.55, 4.45);
-    group.add(glow);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), bulbMat);
+    glow.position.set(0, 3.81, 0);
+    lg.add(glow);
 
-    const light = new THREE.PointLight('#ffbd63', 6.5, 16, 1.4);
+    // Invisible wide hit cylinder so hovering any part of the streetlamp feels effortless
+    const hitCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.55, 4.3, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitCyl.position.set(0, 2.15, 0);
+    lg.add(hitCyl);
+
+    group.add(lg);
+    lampGroups.push(lg);
+
+    const light = new THREE.PointLight('#ffbd63', 0, 16, 1.4);
     light.position.set(lx, 3.4, 4.55);
     lampLights.push(light);
     group.add(light);
@@ -349,7 +373,7 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
   const cars: CarActor[] = carColors.map((col, idx) => {
     const lane: 0 | 1 = idx % 2 === 0 ? 0 : 1;
     const dir: 1 | -1 = lane === 0 ? 1 : -1;
-    const mesh = createCarMesh(col, beamTex);
+    const { group: mesh, beamMat } = createCarMesh(col, beamTex);
     mesh.position.set(
       dir === 1 ? -44 : 44,
       -0.35,
@@ -366,8 +390,11 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
       speed: 6.4 + Math.random() * 4.0,
       cooldown: 0.6 + idx * 1.9,
       active: false,
+      honkTimer: 0,
+      beamMat,
     };
   });
+  const carGroups = cars.map((c) => c.group);
 
   // === Optimized Full-Street Weather System ===
   const rainCount = 550;
@@ -435,6 +462,17 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
 
   return {
     group,
+    carGroups,
+    lampGroups,
+    flashCarHonk(carIndex: number) {
+      const car = cars[carIndex];
+      if (car && car.active) {
+        car.honkTimer = 0.45;
+      }
+    },
+    setHoveredLamp(lampIndex: number | null) {
+      hoveredLampIndex = lampIndex;
+    },
     update(elapsed, _timeOfDay, weather, activeHouseX = -21, isInside = false) {
       const dt = Math.min(Math.max(elapsed - lastElapsed, 0), 0.05);
       lastElapsed = elapsed;
@@ -442,7 +480,7 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
       skyMat.uniforms.uTime.value = elapsed;
       moon.position.x = activeHouseX * 0.65 - 3;
 
-      // Enable PointLight on at most 1 nearest streetlamp in street mode, 0 when inspecting inside
+      // Keep ALL lamp PointLights permanently visible=true (zero shader recompile!)
       let nearestIdx = 0;
       let nearestDist = Infinity;
       LAMP_POSITIONS.forEach((lx, i) => {
@@ -455,14 +493,24 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
 
       const flicker = 0.96 + Math.sin(elapsed * 2.4) * 0.04;
       lampLights.forEach((l, i) => {
-        l.visible = !isInside && i === nearestIdx;
-        if (l.visible) l.intensity = 6.5 * flicker;
+        const isHovered = hoveredLampIndex === i;
+        if (isHovered) {
+          const strobe = Math.sin(elapsed * 28) > 0 ? 1 : 0.08;
+          l.intensity = 10.5 * strobe;
+        } else {
+          l.intensity = !isInside && i === nearestIdx ? 6.5 * flicker : 0;
+        }
       });
-      lampBulbs.forEach((b) => {
-        b.emissiveIntensity = 2.1 * flicker;
+      lampBulbs.forEach((b, i) => {
+        if (hoveredLampIndex === i) {
+          const strobe = Math.sin(elapsed * 28) > 0 ? 4.2 : 0.25;
+          b.emissiveIntensity = strobe;
+        } else {
+          b.emissiveIntensity = 2.1 * flicker;
+        }
       });
 
-      // Animate random passing cars
+      // Animate random passing cars + honk headlight flash & hop
       for (const car of cars) {
         if (!car.active) {
           car.cooldown -= dt;
@@ -475,9 +523,19 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
           continue;
         }
         car.group.position.x += car.dir * car.speed * dt;
+        if (car.honkTimer > 0) {
+          car.honkTimer = Math.max(0, car.honkTimer - dt);
+          const hop = Math.sin((car.honkTimer / 0.45) * Math.PI * 2) * 0.09;
+          car.group.position.y = -0.35 + Math.abs(hop);
+          car.beamMat.opacity = 1.0;
+        } else {
+          car.group.position.y = -0.35;
+          car.beamMat.opacity = 0.72;
+        }
         if (Math.abs(car.group.position.x) > 45) {
           car.active = false;
           car.group.visible = false;
+          car.honkTimer = 0;
           car.cooldown = 1.5 + Math.random() * 5.0;
         }
       }
