@@ -158,13 +158,12 @@ export function attachModel(id: string, opts: PlaceModelOptions = {}): THREE.Gro
   return wrapper;
 }
 
-/** Preload all GLTF models and initial HDRIs in parallel batches before rendering the street */
+/** Preload all GLTF models and night HDRI in parallel batches before rendering the street */
 export async function preloadAllAssets(
   pmrem: THREE.PMREMGenerator,
   onProgress?: (loaded: number, total: number, label: string) => void
 ): Promise<void> {
-  const hdris: Array<TimeOfDay | 'street'> = ['street', 'sunset'];
-  const total = PRELOAD_MODEL_IDS.length + hdris.length;
+  const total = PRELOAD_MODEL_IDS.length + 1;
   let loaded = 0;
 
   const tick = (label: string) => {
@@ -172,14 +171,10 @@ export async function preloadAllAssets(
     onProgress?.(loaded, total, label);
   };
 
-  // Start HDRIs immediately
-  const hdriPromise = Promise.all(
-    hdris.map((h) =>
-      loadHDRI(h, pmrem)
-        .catch(() => undefined)
-        .finally(() => tick(`${h} sky`))
-    )
-  );
+  // Start night HDRI immediately
+  const hdriPromise = loadHDRI('night', pmrem)
+    .catch(() => undefined)
+    .finally(() => tick('night sky'));
 
   // Batch GLTFs in groups of 6 for fast parallel loading without saturating browser sockets
   for (let i = 0; i < PRELOAD_MODEL_IDS.length; i += 6) {
@@ -196,15 +191,16 @@ export async function preloadAllAssets(
   await hdriPromise;
 }
 
-/** Load a real HDRI environment map and convert via PMREMGenerator */
+/** Load the default night HDRI environment map and convert via PMREMGenerator */
 export function loadHDRI(
-  name: TimeOfDay | 'street' | 'seashore' | 'mountain' | 'lake',
+  _name: TimeOfDay | 'night',
   pmrem: THREE.PMREMGenerator
 ): Promise<THREE.Texture> {
-  if (!hdriCache.has(name)) {
+  const key = 'night';
+  if (!hdriCache.has(key)) {
     const promise = new Promise<THREE.Texture>((resolve, reject) => {
       rgbeLoader.load(
-        `${BASE}/hdris/${name}.hdr`,
+        `${BASE}/hdris/night.hdr`,
         (hdr) => {
           hdr.mapping = THREE.EquirectangularReflectionMapping;
           const envRT = pmrem.fromEquirectangular(hdr);
@@ -215,9 +211,9 @@ export function loadHDRI(
         reject
       );
     });
-    hdriCache.set(name, promise);
+    hdriCache.set(key, promise);
   }
-  return hdriCache.get(name)!;
+  return hdriCache.get(key)!;
 }
 
 /** Create a photorealistic PBR material from a downloaded Poly Haven texture folder */

@@ -5,11 +5,9 @@ import { getStyleMeta, TIME_PRESETS } from './data/styles';
 import { RoomEngine, type HoverInfo } from './scene/RoomEngine';
 import type {
   AudioMode,
-  BackgroundPreset,
   HousingStyle,
   InteractiveItemMeta,
   PalettePreset,
-  TimeOfDay,
   ViewMode,
   WeatherType,
 } from './types';
@@ -21,9 +19,7 @@ export default function App() {
 
   const [style, setStyle] = useState<HousingStyle>('japanese');
   const [palette, setPalette] = useState<PalettePreset>(getStyleMeta('japanese').palettes[0]);
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('sunset');
   const [weather, setWeather] = useState<WeatherType>('clear');
-  const [backgroundPreset, setBackgroundPreset] = useState<BackgroundPreset>('street');
   const [audioMode, setAudioMode] = useState<AudioMode>('off');
   const [viewMode, setViewMode] = useState<ViewMode>('street');
   const [isReady, setIsReady] = useState(false);
@@ -76,19 +72,9 @@ export default function App() {
     engineRef.current?.setPalette(next);
   };
 
-  const handleSelectTime = (next: TimeOfDay) => {
-    setTimeOfDay(next);
-    engineRef.current?.setTimeOfDay(next);
-  };
-
   const handleSelectWeather = (next: WeatherType) => {
     setWeather(next);
     engineRef.current?.setWeather(next);
-  };
-
-  const handleSelectBackground = (next: BackgroundPreset) => {
-    setBackgroundPreset(next);
-    engineRef.current?.setBackgroundPreset(next);
   };
 
   useEffect(() => {
@@ -110,7 +96,7 @@ export default function App() {
     engineRef.current?.setViewMode(next);
   };
 
-  const bgPreset = TIME_PRESETS[timeOfDay];
+  const bgPreset = TIME_PRESETS.night;
 
   return (
     <div
@@ -146,9 +132,7 @@ export default function App() {
       <HudOverlay
         style={style}
         palette={palette}
-        timeOfDay={timeOfDay}
         weather={weather}
-        backgroundPreset={backgroundPreset}
         audioMode={audioMode}
         viewMode={viewMode}
         items={items}
@@ -160,9 +144,7 @@ export default function App() {
         onToggleDrawer={() => setDrawerOpen((v) => !v)}
         onSelectStyle={handleSelectStyle}
         onSelectPalette={handleSelectPalette}
-        onSelectTime={handleSelectTime}
         onSelectWeather={handleSelectWeather}
-        onSelectBackground={handleSelectBackground}
         onSelectAudio={handleSelectAudio}
         onSelectViewMode={handleSelectViewMode}
         onFocusItem={(id) => engineRef.current?.focusItem(id)}

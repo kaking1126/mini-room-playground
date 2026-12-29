@@ -3,6 +3,7 @@ import type { InteractiveItemHandle, PalettePreset, RoomBuildResult } from '../.
 import { attachModel, createPolyHavenPBR } from '../assets';
 import {
   createBox,
+  createFramedPainting,
   createIndoorOutdoorShell,
   createRealisticFire,
   createRoundedBox,
@@ -15,7 +16,7 @@ import {
 } from '../helpers';
 import { createPlasterPBR, createStonePBR, createTatamiPBR, createWoodPBR } from '../pbr';
 import { createWaterMaterial } from '../shaders';
-import { createScrollArtTexture } from '../textures';
+import { createCulturalPaintingTexture, createScrollArtTexture } from '../textures';
 
 export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
   const root = new THREE.Group();
@@ -627,8 +628,31 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
     // Low chabudai desk & vase
     g.add(createRoundedBox(1.05, 0.07, 0.72, 0.02, darkWoodMat, 0.85, 0.38, 1.1));
     attachModel('ceramic_vase_02', { targetHeight: 0.36, pos: [0.85, 0.42, 1.08], parent: g });
+    attachModel('wooden_bowl_01', { targetSpan: 0.24, pos: [0.58, 0.42, 1.16], parent: g });
+    attachModel('potted_plant_02', { targetHeight: 0.75, pos: [-2.18, 0.02, 1.45], parent: g });
     // Balcony potted plant
     attachModel('potted_plant_04', { targetHeight: 0.95, pos: [3.35, 0.02, -1.65], parent: g });
+
+    // Woven zabuton floor cushions beside the chabudai desk
+    g.add(createRoundedBox(0.56, 0.07, 0.56, 0.025, accentMat, 0.22, 0.04, 1.1));
+    g.add(createRoundedBox(0.56, 0.07, 0.56, 0.025, rugMat, 1.48, 0.04, 1.1));
+
+    // Back wall: Ukiyo-e Great Wave & Red Fuji framed prints
+    const waveArt = createFramedPainting(1.55, 1.02, darkWoodMat, createCulturalPaintingTexture('japanese', 0));
+    waveArt.position.set(-1.15, 1.65, -2.84);
+    const fujiArt = createFramedPainting(1.05, 0.74, darkWoodMat, createCulturalPaintingTexture('japanese', 1));
+    fujiArt.position.set(1.1, 1.62, -2.84);
+    g.add(waveArt, fujiArt);
+
+    // Left wall: indigo Noren doorway-style accent panels & gold-leaf byobu touch
+    const norenMat = new THREE.MeshStandardMaterial({ color: '#273c5c', roughness: 0.9 });
+    [-0.4, 0, 0.4].forEach((nz) => {
+      g.add(createBox(0.03, 0.95, 0.34, norenMat, -2.74, 2.05, nz - 0.8));
+    });
+    const byobu = createFramedPainting(1.35, 0.9, new THREE.MeshStandardMaterial({ color: '#d4a64a', metalness: 0.75, roughness: 0.35 }), createCulturalPaintingTexture('japanese', 1));
+    byobu.rotation.y = Math.PI / 2;
+    byobu.position.set(-2.74, 1.62, 0.95);
+    g.add(byobu);
 
     // Bedside wooden lantern + warm reading light
     attachModel('wooden_lantern_01', { targetHeight: 0.72, pos: [0.28, 0.02, -1.72], parent: g });

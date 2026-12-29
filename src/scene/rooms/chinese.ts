@@ -3,6 +3,7 @@ import type { InteractiveItemHandle, PalettePreset, RoomBuildResult } from '../.
 import { attachModel, createPolyHavenPBR } from '../assets';
 import {
   createBox,
+  createFramedPainting,
   createIndoorOutdoorShell,
   createRealisticFire,
   createRoundedBox,
@@ -16,7 +17,7 @@ import {
 } from '../helpers';
 import { createPlasterPBR, createStonePBR, createWoodPBR } from '../pbr';
 import { createWaterMaterial } from '../shaders';
-import { createInkScreenTexture, createRugTexture } from '../textures';
+import { createCulturalPaintingTexture, createInkScreenTexture, createRugTexture } from '../textures';
 
 export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
   const root = new THREE.Group();
@@ -579,7 +580,24 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
     attachModel('chinese_armchair', { targetHeight: 1.0, pos: [-0.95, 0.02, -0.15], rotY: 1.25, parent: g });
     attachModel('chinese_console_table', { targetSpan: 1.45, pos: [0.55, 0.02, -1.25], rotY: 0, parent: g });
     attachModel('brass_vase_01', { targetHeight: 0.36, pos: [0.55, 0.86, -1.25], parent: g });
+    attachModel('tea_set_01', { targetSpan: 0.56, pos: [0.18, 0.86, -1.22], parent: g });
+    attachModel('antique_ceramic_vase_01', { targetHeight: 0.58, pos: [1.92, 0.02, -2.15], parent: g });
     attachModel('potted_plant_04', { targetHeight: 0.92, pos: [3.35, 0.02, -1.65], parent: g });
+
+    // Back wall: Shanshui Ink-Wash & Plum Blossom framed paintings
+    const shanshui = createFramedPainting(1.52, 1.0, woodMat, createCulturalPaintingTexture('chinese', 0));
+    shanshui.position.set(0.85, 1.72, -2.84);
+    const plum = createFramedPainting(1.12, 0.78, woodMat, createCulturalPaintingTexture('chinese', 1));
+    plum.rotation.y = Math.PI / 2;
+    plum.position.set(-2.74, 1.68, -0.55);
+    g.add(shanshui, plum);
+
+    // Decorative vermilion silk wall knot & tassel ornaments
+    [-1.95, 2.05].forEach((kx) => {
+      const knot = createRoundedBox(0.22, 0.22, 0.04, 0.04, accentMat, kx, 1.98, -2.82);
+      const tassel = createBox(0.06, 0.36, 0.03, accentMat, kx, 1.68, -2.82);
+      g.add(knot, tassel);
+    });
 
     // Hanging crimson silk pavilion lantern
     const lanternMat = new THREE.MeshStandardMaterial({

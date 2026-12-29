@@ -424,3 +424,237 @@ export function createVinylLabelTexture(accentHex = '#c95e3a'): THREE.CanvasText
 
   return finalizeTexture(canvas, 1, 1);
 }
+
+/** Country-style cultural wall paintings for each housing style's 2nd floor */
+export function createCulturalPaintingTexture(
+  style: 'japanese' | 'chinese' | 'european' | 'american',
+  variant = 0
+): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 340);
+
+  if (style === 'japanese') {
+    if (variant % 2 === 0) {
+      // Ukiyo-e Great Wave inspired composition
+      const sky = ctx.createLinearGradient(0, 0, 0, 340);
+      sky.addColorStop(0, '#e8ddc4');
+      sky.addColorStop(1, '#d8c5a0');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 512, 340);
+      // Distant Mt. Fuji
+      ctx.fillStyle = '#334e68';
+      ctx.beginPath();
+      ctx.moveTo(220, 260);
+      ctx.lineTo(318, 148);
+      ctx.lineTo(416, 260);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f7f4ec';
+      ctx.beginPath();
+      ctx.moveTo(292, 178);
+      ctx.lineTo(318, 148);
+      ctx.lineTo(344, 178);
+      ctx.lineTo(328, 168);
+      ctx.lineTo(318, 182);
+      ctx.lineTo(306, 168);
+      ctx.closePath();
+      ctx.fill();
+      // Deep Prussian blue curling wave
+      ctx.fillStyle = '#183a61';
+      ctx.beginPath();
+      ctx.moveTo(0, 340);
+      ctx.lineTo(0, 175);
+      ctx.bezierCurveTo(60, 48, 210, 56, 250, 172);
+      ctx.bezierCurveTo(192, 128, 130, 148, 142, 232);
+      ctx.lineTo(512, 268);
+      ctx.lineTo(512, 340);
+      ctx.closePath();
+      ctx.fill();
+      // Foam crest highlights
+      ctx.fillStyle = '#f4efe6';
+      for (let i = 0; i < 8; i++) {
+        ctx.beginPath();
+        ctx.arc(92 + i * 24, 96 + Math.sin(i) * 16, 12 - i * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Red Fuji & soaring crane silhouette
+      ctx.fillStyle = '#efe2c6';
+      ctx.fillRect(0, 0, 512, 340);
+      ctx.fillStyle = '#c84a32';
+      ctx.beginPath();
+      ctx.moveTo(60, 310);
+      ctx.lineTo(256, 78);
+      ctx.lineTo(452, 310);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f7f2e8';
+      ctx.beginPath();
+      ctx.moveTo(212, 130);
+      ctx.lineTo(256, 78);
+      ctx.lineTo(300, 130);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#b9382c';
+      ctx.beginPath();
+      ctx.arc(412, 76, 28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (style === 'chinese') {
+    if (variant % 2 === 0) {
+      // Shanshui Ink-Wash Misty Peaks
+      const bg = ctx.createLinearGradient(0, 0, 0, 340);
+      bg.addColorStop(0, '#efe6d5');
+      bg.addColorStop(1, '#d9cbb2');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 340);
+      [
+        { col: 'rgba(55,62,64,0.26)', base: 195, amp: 76 },
+        { col: 'rgba(42,48,50,0.48)', base: 242, amp: 60 },
+        { col: 'rgba(28,32,34,0.78)', base: 288, amp: 38 },
+      ].forEach((layer, idx) => {
+        ctx.fillStyle = layer.col;
+        ctx.beginPath();
+        ctx.moveTo(0, 340);
+        for (let x = 0; x <= 512; x += 18) {
+          ctx.lineTo(x, layer.base - Math.abs(Math.sin(x * 0.009 + idx * 1.9)) * layer.amp);
+        }
+        ctx.lineTo(512, 340);
+        ctx.closePath();
+        ctx.fill();
+      });
+      // Red artist seal stamp
+      ctx.fillStyle = '#b83227';
+      ctx.fillRect(422, 42, 34, 34);
+    } else {
+      // Blossoming Plum Branch & Golden Moon
+      ctx.fillStyle = '#ece2cf';
+      ctx.fillRect(0, 0, 512, 340);
+      ctx.fillStyle = '#e5be67';
+      ctx.beginPath();
+      ctx.arc(365, 112, 54, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#3b2b24';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(0, 290);
+      ctx.quadraticCurveTo(180, 175, 420, 108);
+      ctx.stroke();
+      ctx.fillStyle = '#d96b7e';
+      [
+        [152, 208],
+        [218, 172],
+        [278, 148],
+        [338, 128],
+        [398, 116],
+        [244, 212],
+      ].forEach(([bx, by]) => {
+        ctx.beginPath();
+        ctx.arc(bx, by, 14, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  } else if (style === 'european') {
+    if (variant % 2 === 0) {
+      // Classic Venetian Night Canal oil painting
+      const sky = ctx.createLinearGradient(0, 0, 0, 210);
+      sky.addColorStop(0, '#131d36');
+      sky.addColorStop(1, '#31496e');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 512, 210);
+      const water = ctx.createLinearGradient(0, 210, 0, 340);
+      water.addColorStop(0, '#1c324a');
+      water.addColorStop(1, '#0d1929');
+      ctx.fillStyle = water;
+      ctx.fillRect(0, 210, 512, 130);
+      // Warm bridge silhouette & golden lantern reflections
+      ctx.fillStyle = '#2b2420';
+      ctx.fillRect(0, 185, 512, 32);
+      ctx.fillStyle = '#ffcf70';
+      for (let x = 72; x < 480; x += 88) {
+        ctx.beginPath();
+        ctx.arc(x, 168, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(x - 4, 216, 8, 96);
+        ctx.globalAlpha = 1;
+      }
+      // Moon
+      ctx.fillStyle = '#f5e8c2';
+      ctx.beginPath();
+      ctx.arc(412, 68, 28, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Chiaroscuro Floral Still-Life
+      ctx.fillStyle = '#231e1a';
+      ctx.fillRect(0, 0, 512, 340);
+      ctx.fillStyle = '#6e4f34';
+      ctx.beginPath();
+      ctx.ellipse(256, 268, 62, 54, 0, 0, Math.PI * 2);
+      ctx.fill();
+      [
+        [224, 152, '#c94a4a'],
+        [282, 146, '#e5b864'],
+        [254, 118, '#f2e8d8'],
+        [198, 192, '#d4828f'],
+        [308, 188, '#c96f4b'],
+      ].forEach(([fx, fy, col]) => {
+        ctx.fillStyle = col as string;
+        ctx.beginPath();
+        ctx.arc(fx as number, fy as number, 28, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  } else {
+    if (variant % 2 === 0) {
+      // Vintage National Park Starry Mountain Poster
+      const sky = ctx.createLinearGradient(0, 0, 0, 240);
+      sky.addColorStop(0, '#14233c');
+      sky.addColorStop(1, '#3b5b78');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 512, 340);
+      ctx.fillStyle = '#fff3c4';
+      for (let i = 0; i < 36; i++) {
+        ctx.beginPath();
+        ctx.arc((i * 89) % 512, (i * 47) % 140, 2 + (i % 2), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Layered peaks
+      ctx.fillStyle = '#5f6f78';
+      ctx.beginPath();
+      ctx.moveTo(0, 340);
+      ctx.lineTo(130, 142);
+      ctx.lineTo(260, 245);
+      ctx.lineTo(395, 128);
+      ctx.lineTo(512, 240);
+      ctx.lineTo(512, 340);
+      ctx.closePath();
+      ctx.fill();
+      // Pine silhouettes
+      ctx.fillStyle = '#1d3228';
+      for (let x = 24; x < 500; x += 48) {
+        ctx.beginPath();
+        ctx.moveTo(x, 228 + (x % 3) * 14);
+        ctx.lineTo(x - 22, 340);
+        ctx.lineTo(x + 22, 340);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      // Rustic Cabin Sunset Horizon
+      const sky = ctx.createLinearGradient(0, 0, 0, 340);
+      sky.addColorStop(0, '#3a2d5c');
+      sky.addColorStop(0.55, '#d97848');
+      sky.addColorStop(1, '#f2b86b');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 512, 340);
+      ctx.fillStyle = '#fff0c4';
+      ctx.beginPath();
+      ctx.arc(256, 178, 52, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2d221c';
+      ctx.fillRect(0, 232, 512, 108);
+    }
+  }
+
+  return finalizeTexture(canvas, 1, 1);
+}

@@ -55,6 +55,33 @@ export function createBox(
   return mesh;
 }
 
+/** Creates a crisp framed wall painting with recessed artwork plane */
+export function createFramedPainting(
+  w: number,
+  h: number,
+  frameMat: THREE.Material,
+  texture: THREE.Texture
+): THREE.Group {
+  const g = new THREE.Group();
+  const border = 0.055;
+  const depth = 0.05;
+  // Backing board
+  g.add(createBox(w, h, 0.025, frameMat, 0, 0, 0));
+  // Frame bars
+  g.add(createBox(w + border * 2, border, depth, frameMat, 0, h / 2 + border / 2, 0.015));
+  g.add(createBox(w + border * 2, border, depth, frameMat, 0, -h / 2 - border / 2, 0.015));
+  g.add(createBox(border, h, depth, frameMat, -w / 2 - border / 2, 0, 0.015));
+  g.add(createBox(border, h, depth, frameMat, w / 2 + border / 2, 0, 0.015));
+  // Artwork canvas
+  const art = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.02, h - 0.02),
+    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.72 })
+  );
+  art.position.z = 0.02;
+  g.add(art);
+  return g;
+}
+
 export function createRoundedBox(
   w: number,
   h: number,
@@ -544,49 +571,8 @@ export function createOutdoorWeather(cx: number, width: number, depth: number): 
 
   return {
     group,
-    update(elapsed, timeOfDay, weather) {
-      rain.visible = weather === 'rain';
-      snow.visible = weather === 'snow';
-      motes.visible = weather === 'clear';
-
-      if (weather === 'rain') {
-        const attr = rainGeo.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < rainCount; i++) {
-          const sx = rainSeeds[i * 3];
-          const sy = rainSeeds[i * 3 + 1];
-          const sz = rainSeeds[i * 3 + 2];
-          const y = 4.2 - ((elapsed * 6.5 + sy) % 4.2);
-          const x = sx - ((elapsed * 0.6 + sy) % 0.25);
-          attr.setXYZ(i * 2, x, y, sz);
-          attr.setXYZ(i * 2 + 1, x - 0.05, y - 0.3, sz);
-        }
-        attr.needsUpdate = true;
-      } else if (weather === 'snow') {
-        const attr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < snowCount; i++) {
-          const sx = snowSeeds[i * 3];
-          const sy = snowSeeds[i * 3 + 1];
-          const sz = snowSeeds[i * 3 + 2];
-          const y = 4.2 - ((elapsed * 0.75 + sy) % 4.2);
-          const x = sx + Math.sin(elapsed * 1.2 + sy * 3.0) * 0.18;
-          attr.setXYZ(i, x, y, sz);
-        }
-        attr.needsUpdate = true;
-      } else {
-        moteMat.color.set(timeOfDay === 'night' ? '#ffda78' : TIME_PRESETS[timeOfDay].keyColor);
-        moteMat.opacity = timeOfDay === 'night' ? 0.92 : 0.48;
-        const attr = moteGeo.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < moteCount; i++) {
-          const a = elapsed * (0.28 + (i % 5) * 0.06) + i * 1.4;
-          attr.setXYZ(
-            i,
-            Math.sin(a * 0.8 + i) * (width * 0.42),
-            0.55 + ((i * 0.37 + Math.sin(a) * 0.35) % 2.4),
-            Math.cos(a * 0.7 + i * 2) * (depth * 0.4)
-          );
-        }
-        attr.needsUpdate = true;
-      }
+    update(_elapsed, _timeOfDay, _weather) {
+      // Weather is now rendered uniformly across the entire neighborhood street in street.ts
     },
   };
 }

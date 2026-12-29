@@ -3,7 +3,6 @@ import type * as THREE from 'three';
 export type HousingStyle = 'japanese' | 'chinese' | 'european' | 'american';
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 export type WeatherType = 'clear' | 'rain' | 'snow';
-export type BackgroundPreset = 'street' | 'default' | 'seashore' | 'mountain' | 'lake';
 export type AudioMode = 'off' | 'fireplace' | 'music';
 export type ViewMode = 'street' | 'inside';
 

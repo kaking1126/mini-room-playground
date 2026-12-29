@@ -3,6 +3,7 @@ import type { InteractiveItemHandle, PalettePreset, RoomBuildResult } from '../.
 import { attachModel, createPolyHavenPBR } from '../assets';
 import {
   createBox,
+  createFramedPainting,
   createIndoorOutdoorShell,
   createRealisticFire,
   createRoundedBox,
@@ -17,7 +18,13 @@ import {
 } from '../helpers';
 import { createPlasterPBR, createStonePBR, createWoodPBR } from '../pbr';
 import { createWaterMaterial } from '../shaders';
-import { createClockFaceTexture, createGlobeTexture, createRugTexture, createVinylLabelTexture } from '../textures';
+import {
+  createClockFaceTexture,
+  createCulturalPaintingTexture,
+  createGlobeTexture,
+  createRugTexture,
+  createVinylLabelTexture,
+} from '../textures';
 
 export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
   const root = new THREE.Group();
@@ -515,7 +522,27 @@ export function buildEuropeanRoom(palette: PalettePreset): RoomBuildResult {
     attachModel('drawer_cabinet', { targetHeight: 0.92, pos: [1.15, 0.02, -2.05], rotY: 0, parent: g });
     attachModel('side_table_01', { targetHeight: 0.58, pos: [0.35, 0.02, -1.55], parent: g });
     attachModel('vintage_oil_lamp', { targetHeight: 0.34, pos: [0.35, 0.6, -1.55], parent: g });
+    attachModel('brass_candleholders', { targetHeight: 0.28, pos: [0.85, 0.94, -2.02], parent: g });
+    attachModel('mantel_clock_01', { targetHeight: 0.26, pos: [1.38, 0.94, -2.02], parent: g });
+    attachModel('book_encyclopedia_set_01', { targetSpan: 0.44, pos: [1.15, 0.94, -2.02], parent: g });
     attachModel('potted_plant_04', { targetHeight: 0.88, pos: [3.35, 0.02, -1.65], parent: g });
+
+    // Plush patterned bedroom rug beneath GothicBed_01
+    g.add(createBox(3.15, 0.03, 2.75, rugMat, -1.05, 0.025, -0.82));
+
+    // Back wall: Large gilded Venetian Night Canal oil painting above bed
+    const canalArt = createFramedPainting(1.75, 1.12, goldMat, createCulturalPaintingTexture('european', 0));
+    canalArt.position.set(-1.12, 1.82, -2.84);
+    // Left wall: Chiaroscuro floral still-life
+    const floralArt = createFramedPainting(1.18, 0.84, goldMat, createCulturalPaintingTexture('european', 1));
+    floralArt.rotation.y = Math.PI / 2;
+    floralArt.position.set(-2.74, 1.72, -0.55);
+    g.add(canalArt, floralArt);
+
+    // Velvet drapery panels framing the balcony side
+    const drapeMat = new THREE.MeshStandardMaterial({ color: palette.rug, roughness: 0.92 });
+    g.add(createBox(0.18, 2.55, 0.38, drapeMat, 2.62, 1.32, -2.55));
+    g.add(createBox(0.18, 2.55, 0.38, drapeMat, 2.62, 1.32, 2.55));
 
     const bedLight = new THREE.PointLight('#ffca7a', 2.8, 6.5, 1.6);
     bedLight.position.set(0.35, 1.05, -1.4);

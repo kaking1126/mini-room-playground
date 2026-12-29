@@ -7,7 +7,6 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { getStyleMeta, STYLE_LIST, TIME_PRESETS } from '../data/styles';
 import type {
-  BackgroundPreset,
   HousingStyle,
   InteractiveItemHandle,
   InteractiveItemMeta,
@@ -77,9 +76,8 @@ export class RoomEngine {
   private houses = new Map<HousingStyle, RoomBuildResult>();
   private street: StreetEnvironmentHandle | null = null;
   private currentStyle: HousingStyle = 'japanese';
-  private timeOfDay: TimeOfDay = 'sunset';
+  private readonly timeOfDay: TimeOfDay = 'night';
   private weather: WeatherType = 'clear';
-  private backgroundPreset: BackgroundPreset = 'street';
   private viewMode: ViewMode = 'street';
 
   private raycaster = new THREE.Raycaster();
@@ -133,7 +131,7 @@ export class RoomEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = TIME_PRESETS.sunset.exposure;
+    this.renderer.toneMappingExposure = TIME_PRESETS.night.exposure;
     this.container.appendChild(this.renderer.domElement);
 
     // Fallback IBL while preloading real Poly Haven HDRIs
@@ -230,7 +228,7 @@ export class RoomEngine {
     this.currentStyle = initialStyle;
     this.updateKeyLightForHouse(initialStyle);
     this.applyLighting();
-    this.applyHDRI(this.timeOfDay);
+    this.applyHDRI();
 
     const activeHouse = this.houses.get(initialStyle);
     if (activeHouse) {
@@ -360,33 +358,11 @@ export class RoomEngine {
     this.getActiveRoom()?.applyPalette(palette);
   }
 
-  public setTimeOfDay(time: TimeOfDay): void {
-    this.timeOfDay = time;
-    this.updateKeyLightForHouse(this.currentStyle);
-    this.applyLighting();
-    this.applyHDRI(time);
-    this.houses.forEach((h) => h.setWindowBackdrop(this.timeOfDay, this.weather));
-  }
-
-  public setBackgroundPreset(preset: BackgroundPreset): void {
-    this.backgroundPreset = preset;
-    this.applyLighting();
-    this.applyHDRI(this.timeOfDay);
-  }
-
-  private applyHDRI(time: TimeOfDay): void {
-    const bgName = this.backgroundPreset === 'default' ? time : this.backgroundPreset;
-    loadHDRI(bgName, this.pmrem)
+  private applyHDRI(): void {
+    loadHDRI('night', this.pmrem)
       .then((tex) => {
-        if (!this.disposed && this.timeOfDay === time) {
+        if (!this.disposed) {
           this.scene.background = tex;
-        }
-      })
-      .catch((err) => console.warn('Background HDRI load failed:', err));
-
-    loadHDRI(time, this.pmrem)
-      .then((tex) => {
-        if (!this.disposed && this.timeOfDay === time) {
           this.scene.environment = tex;
         }
       })
@@ -399,24 +375,21 @@ export class RoomEngine {
   }
 
   private applyLighting(): void {
-    const p = TIME_PRESETS[this.timeOfDay];
+    const p = TIME_PRESETS.night;
     this.ambientLight.color.set(p.ambientColor);
-    this.ambientLight.intensity = p.ambientIntensity * 0.72;
+    this.ambientLight.intensity = p.ambientIntensity * 0.78;
     this.hemiLight.color.set(p.hemiSky);
     this.hemiLight.groundColor.set(p.hemiGround);
-    this.hemiLight.intensity = p.hemiIntensity * 0.78;
+    this.hemiLight.intensity = p.hemiIntensity * 0.85;
     this.keyLight.color.set(p.keyColor);
     this.keyLight.intensity = p.keyIntensity;
     this.fillLight.color.set(p.fillColor);
     this.fillLight.intensity = p.fillIntensity;
     this.renderer.toneMappingExposure = p.exposure;
-    this.scene.environmentIntensity =
-      this.timeOfDay === 'night' ? 0.22 : this.timeOfDay === 'sunset' ? 0.42 : 0.62;
-    this.scene.backgroundBlurriness = this.backgroundPreset === 'default' ? 0.28 : 0.05;
-    this.scene.backgroundIntensity =
-      this.timeOfDay === 'night' ? 0.52 : this.timeOfDay === 'sunset' ? 0.85 : 0.92;
-    this.bloomPass.strength =
-      this.timeOfDay === 'night' ? 0.56 : this.timeOfDay === 'sunset' ? 0.42 : 0.26;
+    this.scene.environmentIntensity = 0.28;
+    this.scene.backgroundBlurriness = 0.22;
+    this.scene.backgroundIntensity = 0.65;
+    this.bloomPass.strength = 0.56;
   }
 
   public focusItem(itemId: string): void {
@@ -622,7 +595,7 @@ export class RoomEngine {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.getElapsedTime();
 
-    this.street?.update(elapsed, this.timeOfDay);
+    this.street?.update(elapsed, this.timeOfDay, this.weather);
 
     // Keep all 4 houses animated simultaneously along the street
     this.houses.forEach((house, style) => {

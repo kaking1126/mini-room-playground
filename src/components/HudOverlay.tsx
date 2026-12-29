@@ -1,37 +1,27 @@
 import React from 'react';
 import {
   ArrowLeft,
-  Building2,
   CloudRain,
   CloudSnow,
   Compass,
   DoorOpen,
   Flame,
   Home,
-  Image,
-  Moon,
-  Mountain,
   Music,
   Palette,
   Power,
   RefreshCw,
-  Sailboat,
   Sun,
-  Sunrise,
-  Sunset,
   VolumeX,
-  Waves,
   X,
 } from 'lucide-react';
 import { getStyleMeta, STYLE_LIST } from '../data/styles';
 import type { HoverInfo } from '../scene/RoomEngine';
 import type {
   AudioMode,
-  BackgroundPreset,
   HousingStyle,
   InteractiveItemMeta,
   PalettePreset,
-  TimeOfDay,
   ViewMode,
   WeatherType,
 } from '../types';
@@ -39,9 +29,7 @@ import type {
 interface HudOverlayProps {
   style: HousingStyle;
   palette: PalettePreset;
-  timeOfDay: TimeOfDay;
   weather: WeatherType;
-  backgroundPreset: BackgroundPreset;
   audioMode: AudioMode;
   viewMode: ViewMode;
   items: InteractiveItemMeta[];
@@ -53,9 +41,7 @@ interface HudOverlayProps {
   onToggleDrawer: () => void;
   onSelectStyle: (style: HousingStyle) => void;
   onSelectPalette: (palette: PalettePreset) => void;
-  onSelectTime: (time: TimeOfDay) => void;
   onSelectWeather: (weather: WeatherType) => void;
-  onSelectBackground: (bg: BackgroundPreset) => void;
   onSelectAudio: (mode: AudioMode) => void;
   onSelectViewMode: (mode: ViewMode) => void;
   onFocusItem: (itemId: string) => void;
@@ -67,9 +53,7 @@ interface HudOverlayProps {
 export const HudOverlay: React.FC<HudOverlayProps> = ({
   style,
   palette,
-  timeOfDay,
   weather,
-  backgroundPreset,
   audioMode,
   viewMode,
   items,
@@ -81,9 +65,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onToggleDrawer,
   onSelectStyle,
   onSelectPalette,
-  onSelectTime,
   onSelectWeather,
-  onSelectBackground,
   onSelectAudio,
   onSelectViewMode,
   onFocusItem,
@@ -134,40 +116,12 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               </button>
             </div>
 
-            {/* Time of Day */}
-            <div className="glass-panel seg-group" role="group" aria-label="Time of day">
-              <button
-                className={`icon-btn ${timeOfDay === 'morning' ? 'active' : ''}`}
-                onClick={() => onSelectTime('morning')}
-                title="Morning light"
-              >
-                <Sunrise size={14} />
-                <span>Morning</span>
-              </button>
-              <button
-                className={`icon-btn ${timeOfDay === 'sunset' ? 'active' : ''}`}
-                onClick={() => onSelectTime('sunset')}
-                title="Sunset light"
-              >
-                <Sunset size={14} />
-                <span>Sunset</span>
-              </button>
-              <button
-                className={`icon-btn ${timeOfDay === 'night' ? 'active' : ''}`}
-                onClick={() => onSelectTime('night')}
-                title="Night light"
-              >
-                <Moon size={14} />
-                <span>Night</span>
-              </button>
-            </div>
-
-            {/* Weather */}
-            <div className="glass-panel seg-group" role="group" aria-label="Window weather">
+            {/* Weather across whole street */}
+            <div className="glass-panel seg-group" role="group" aria-label="Street weather">
               <button
                 className={`icon-btn ${weather === 'clear' ? 'active' : ''}`}
                 onClick={() => onSelectWeather('clear')}
-                title="Clear sky"
+                title="Clear night sky"
               >
                 <Sun size={14} />
               </button>
@@ -184,45 +138,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 title="Snow"
               >
                 <CloudSnow size={14} />
-              </button>
-            </div>
-
-            {/* Real Nature Background Selector */}
-            <div className="glass-panel seg-group" role="group" aria-label="Background view">
-              <button
-                className={`icon-btn ${backgroundPreset === 'street' ? 'active' : ''}`}
-                onClick={() => onSelectBackground('street')}
-                title="Neighborhood street view"
-              >
-                <Building2 size={14} />
-              </button>
-              <button
-                className={`icon-btn ${backgroundPreset === 'default' ? 'active' : ''}`}
-                onClick={() => onSelectBackground('default')}
-                title="Default HDRI view"
-              >
-                <Image size={14} />
-              </button>
-              <button
-                className={`icon-btn ${backgroundPreset === 'seashore' ? 'active' : ''}`}
-                onClick={() => onSelectBackground('seashore')}
-                title="Seashore view"
-              >
-                <Sailboat size={14} />
-              </button>
-              <button
-                className={`icon-btn ${backgroundPreset === 'mountain' ? 'active' : ''}`}
-                onClick={() => onSelectBackground('mountain')}
-                title="Mountain sky view"
-              >
-                <Mountain size={14} />
-              </button>
-              <button
-                className={`icon-btn ${backgroundPreset === 'lake' ? 'active' : ''}`}
-                onClick={() => onSelectBackground('lake')}
-                title="Lake sunset view"
-              >
-                <Waves size={14} />
               </button>
             </div>
 

@@ -3,6 +3,7 @@ import type { InteractiveItemHandle, PalettePreset, RoomBuildResult } from '../.
 import { attachModel, createPolyHavenPBR } from '../assets';
 import {
   createBox,
+  createFramedPainting,
   createIndoorOutdoorShell,
   createRealisticFire,
   createRoundedBox,
@@ -16,7 +17,7 @@ import {
 } from '../helpers';
 import { createBrickPBR, createPlasterPBR, createStonePBR, createWoodPBR } from '../pbr';
 import { createWaterMaterial } from '../shaders';
-import { createRugTexture, createVinylLabelTexture, drawTVFrame } from '../textures';
+import { createCulturalPaintingTexture, createRugTexture, createVinylLabelTexture, drawTVFrame } from '../textures';
 
 export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
   const root = new THREE.Group();
@@ -538,10 +539,31 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
     g.add(createRoundedBox(0.54, 0.14, 0.34, 0.04, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.85 }), -1.58, 0.62, -1.78));
     g.add(createRoundedBox(0.54, 0.14, 0.34, 0.04, new THREE.MeshStandardMaterial({ color: '#f5efe6', roughness: 0.85 }), -0.92, 0.62, -1.78));
 
-    // Dresser, reading lamp & loft plant
+    // Dresser, reading lamp, vintage radio, bowl & loft plant
     attachModel('drawer_cabinet', { targetHeight: 0.88, pos: [1.05, 0.02, -2.05], parent: g });
-    attachModel('desk_lamp_arm_01', { targetHeight: 0.48, pos: [1.05, 0.9, -2.05], rotY: 0.4, parent: g });
+    attachModel('desk_lamp_arm_01', { targetHeight: 0.48, pos: [0.82, 0.9, -2.05], rotY: 0.4, parent: g });
+    attachModel('vintage_radio_transceiver', { targetSpan: 0.42, pos: [1.32, 0.9, -2.05], rotY: -0.2, parent: g });
+    attachModel('wooden_bowl_01', { targetSpan: 0.24, pos: [1.05, 0.9, -1.92], parent: g });
+    attachModel('mid_century_lounge_chair', { targetHeight: 0.84, pos: [1.18, 0.02, 0.88], rotY: -2.25, parent: g });
     attachModel('potted_plant_01', { targetHeight: 0.95, pos: [3.35, 0.02, -1.65], parent: g });
+
+    // Geometric loft rug under bed
+    g.add(createBox(2.95, 0.03, 2.75, rugMat, -1.15, 0.025, -0.92));
+
+    // Back wall: National Park Starry Mountain & Cabin Sunset posters
+    const parkArt = createFramedPainting(1.38, 0.96, woodMat, createCulturalPaintingTexture('american', 0));
+    parkArt.position.set(-1.18, 1.78, -2.84);
+    const sunsetArt = createFramedPainting(1.12, 0.78, woodMat, createCulturalPaintingTexture('american', 1));
+    sunsetArt.position.set(1.05, 1.74, -2.84);
+    g.add(parkArt, sunsetArt);
+
+    // Warm draped string lights across upper back wall
+    const loftStrings = createStringLights(
+      new THREE.Vector3(-2.55, 2.68, -2.7),
+      new THREE.Vector3(2.45, 2.68, -2.7),
+      8
+    );
+    g.add(loftStrings.group);
 
     const loftLight = new THREE.PointLight('#ffd27d', 2.8, 6.2, 1.6);
     loftLight.position.set(1.05, 1.35, -1.75);
@@ -565,8 +587,9 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
       },
       group: g,
       hitObjects: [g],
-      update(_dt, _elapsed, active, focused) {
+      update(_dt, elapsed, active, focused) {
         loftLight.intensity = active ? (focused ? 3.8 : 2.8) : 0;
+        loftStrings.update(elapsed, active);
       },
     });
   }
