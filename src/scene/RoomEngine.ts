@@ -14,7 +14,7 @@ import type {
   ViewMode,
   WeatherType,
 } from '../types';
-import { loadHDRI, preloadAllAssets } from './assets';
+import { IS_MOBILE, loadDeferredModelsIn, loadHDRI, preloadAllAssets } from './assets';
 import { disposeObject, HOUSE_PLACEMENTS, localToWorld } from './helpers';
 import { buildAmericanRoom } from './rooms/american';
 import { buildChineseRoom } from './rooms/chinese';
@@ -175,6 +175,7 @@ export class RoomEngine {
   private hadMultiTouch = false;
   private lampFlashTimer: number | null = null;
   private orientationTimer: number | null = null;
+  private loadingHouses = new Set<HousingStyle>();
   private originalEmissives = new Map<
     THREE.MeshStandardMaterial,
     { color: THREE.Color; intensity: number }
@@ -269,7 +270,8 @@ export class RoomEngine {
     this.hemiLight = new THREE.HemisphereLight('#c8e4ff', '#5e493b', 0.65);
     this.keyLight = new THREE.DirectionalLight('#ffd19e', 1.9);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = IS_MOBILE ? 512 : 1024;
+    this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.keyLight.shadow.camera.near = 1;
     this.keyLight.shadow.camera.far = 48;
     const d = 12.5;
@@ -304,6 +306,7 @@ export class RoomEngine {
     el.addEventListener('pointerup', this.handlePointerUp);
     el.addEventListener('pointercancel', this.handlePointerCancel);
     el.addEventListener('pointerleave', this.handlePointerLeave);
+    el.addEventListener('webglcontextlost', this.handleContextLost, false);
 
     // Preload ALL models and sky HDRIs BEFORE building & rendering the street
     void this.initSceneAsync(initialStyle);
@@ -349,17 +352,21 @@ export class RoomEngine {
     // Build single 12-triangle Box3 hit proxies for items, houses, lamps & cars
     this.buildHitProxies();
 
-    // Pre-warm ALL interior GLTF textures & PBR shaders while loading screen is still up
+    // Pre-warm shaders safely (skip flipping all 8 houses to inside on mobile to prevent OOM!)
     this.callbacks.onLoadProgress?.(98, 'compiling shaders');
-    this.houses.forEach((house) => {
-      house.root.visible = true;
-      house.setViewMode?.('inside');
-    });
-    this.renderer.compile(this.scene, this.camera);
-    this.renderer.render(this.scene, this.camera);
-    this.houses.forEach((house) => {
-      house.setViewMode?.('street');
-    });
+    if (IS_MOBILE) {
+      this.renderer.compile(this.scene, this.camera);
+    } else {
+      this.houses.forEach((house) => {
+        house.root.visible = true;
+        house.setViewMode?.('inside');
+      });
+      this.renderer.compile(this.scene, this.camera);
+      this.renderer.render(this.scene, this.camera);
+      this.houses.forEach((house) => {
+        house.setViewMode?.('street');
+      });
+    }
 
     this.syncVisibilityAndLights();
     this.refreshShadows();
@@ -470,6 +477,9 @@ export class RoomEngine {
       next.applyPalette(palette);
     }
     next.setViewMode?.(this.viewMode);
+    if (this.viewMode === 'inside') {
+      this.ensureHouseModelsLoaded(style);
+    }
 
     this.updateKeyLightForHouse(style);
     this.syncVisibilityAndLights();
@@ -508,6 +518,7 @@ export class RoomEngine {
       this.applyStreetConstraints();
     } else {
       active?.setViewMode?.('inside');
+      this.ensureHouseModelsLoaded(this.currentStyle);
       if (!this.focusedId) {
         const goal = getCameraGoal(this.currentStyle, 'inside');
         this.startCameraTransition(goal.pos, goal.target);
@@ -770,7 +781,66 @@ export class RoomEngine {
     this.updateLightPool();
   }
 
+  private rebuildItemHitProxies(style: HousingStyle): void {
+    const house = this.houses.get(style);
+    if (!house) return;
+    const oldProxies = this.itemHitProxies.get(style) ?? [];
+    for (const old of oldProxies) {
+      this.hitProxyGroup.remove(old.mesh);
+      old.mesh.geometry.dispose();
+    }
+
+    house.root.updateMatrixWorld(true);
+    const nextProxies: ItemHitProxy[] = [];
+    for (const item of house.items) {
+      const box = new THREE.Box3();
+      const targets = item.hitObjects.length > 0 ? item.hitObjects : [item.group];
+      for (const obj of targets) {
+        obj.updateWorldMatrix(true, true);
+        box.expandByObject(obj);
+      }
+      if (box.isEmpty()) continue;
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          Math.max(0.2, size.x + 0.16),
+          Math.max(0.2, size.y + 0.16),
+          Math.max(0.2, size.z + 0.16)
+        ),
+        this.hitProxyMat
+      );
+      mesh.position.copy(center);
+      this.hitProxyGroup.add(mesh);
+      nextProxies.push({ mesh, item });
+    }
+    this.itemHitProxies.set(style, nextProxies);
+  }
+
+  private ensureHouseModelsLoaded(style: HousingStyle): void {
+    if (!IS_MOBILE || this.loadingHouses.has(style)) return;
+    const house = this.houses.get(style);
+    if (!house) return;
+    this.loadingHouses.add(style);
+    loadDeferredModelsIn(house.root)
+      .then((didLoad) => {
+        if (!this.disposed && didLoad) {
+          this.rebuildItemHitProxies(style);
+        }
+      })
+      .finally(() => {
+        this.loadingHouses.delete(style);
+      });
+  }
+
+  private handleContextLost = (e: Event): void => {
+    e.preventDefault();
+  };
+
   private applyHDRI(): void {
+    if (IS_MOBILE) return;
     loadHDRI('night', this.pmrem)
       .then((tex) => {
         if (!this.disposed) {
@@ -809,6 +879,8 @@ export class RoomEngine {
 
     if (this.viewMode === 'street') {
       this.setViewMode('inside');
+    } else {
+      this.ensureHouseModelsLoaded(this.currentStyle);
     }
 
     this.clearHoverHighlight();
@@ -837,6 +909,8 @@ export class RoomEngine {
   public setInteriorZone(zone: InteriorZone): void {
     if (this.viewMode === 'street') {
       this.setViewMode('inside');
+    } else {
+      this.ensureHouseModelsLoaded(this.currentStyle);
     }
     this.clearHoverHighlight();
     this.hoveredId = null;
@@ -1225,6 +1299,7 @@ export class RoomEngine {
     el.removeEventListener('pointerup', this.handlePointerUp);
     el.removeEventListener('pointercancel', this.handlePointerCancel);
     el.removeEventListener('pointerleave', this.handlePointerLeave);
+    el.removeEventListener('webglcontextlost', this.handleContextLost, false);
     this.houses.forEach((h) => disposeObject(h.root));
     this.houses.clear();
     this.hitProxyGroup.clear();

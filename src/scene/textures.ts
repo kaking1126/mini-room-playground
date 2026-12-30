@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import type { HousingStyle } from '../types';
+import { IS_MOBILE } from './assets';
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const scale = IS_MOBILE && w >= 512 ? 0.5 : 1;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
   const ctx = canvas.getContext('2d')!;
+  if (scale !== 1) ctx.scale(scale, scale);
   return [canvas, ctx];
 }
 
@@ -20,7 +23,7 @@ function finalizeTexture(
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = IS_MOBILE ? 1 : 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -967,7 +970,7 @@ function finalizeClampTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = IS_MOBILE ? 1 : 4;
   tex.needsUpdate = true;
   return tex;
 }

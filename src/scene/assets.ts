@@ -13,6 +13,20 @@ const hdriCache = new Map<string, Promise<THREE.Texture>>();
 
 const BASE = './assets';
 
+/** Detect mobile/tablet devices so we can slash VRAM/download footprint safely */
+export const IS_MOBILE =
+  typeof navigator !== 'undefined' &&
+  (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && window.innerWidth <= 1024));
+
+/** Minimal street-only models preloaded on mobile; house interiors load lazily on enter */
+const MOBILE_STREET_MODEL_IDS: readonly string[] = [
+  'street_lamp_01',
+  'Lantern_01',
+  'painted_wooden_bench',
+  'shrub_03',
+];
+
 /** All CC0 Poly Haven model IDs used across the 4 two-story houses and neighborhood street */
 export const PRELOAD_MODEL_IDS: readonly string[] = [
   'alarm_clock_01',
@@ -70,6 +84,91 @@ export const PRELOAD_MODEL_IDS: readonly string[] = [
   'wooden_stool_01',
 ] as const;
 
+function downscaleImageToCanvas(
+  img: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  maxSize: number
+): HTMLCanvasElement {
+  const scale = Math.min(1, maxSize / Math.max(srcW, srcH));
+  const dw = Math.max(1, Math.round(srcW * scale));
+  const dh = Math.max(1, Math.round(srcH * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = dw;
+  canvas.height = dh;
+  const ctx = canvas.getContext('2d');
+  if (ctx) ctx.drawImage(img, 0, 0, dw, dh);
+  return canvas;
+}
+
+function downscaleTextureForMobile(tex: THREE.Texture, maxSize: number): THREE.Texture {
+  const img = tex.image as { width?: number; height?: number } | null;
+  if (!img || !img.width || !img.height) return tex;
+  if (Math.max(img.width, img.height) <= maxSize) {
+    tex.anisotropy = 1;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  const canvas = downscaleImageToCanvas(img as CanvasImageSource, img.width, img.height, maxSize);
+  const replacement = new THREE.CanvasTexture(canvas);
+  replacement.colorSpace = tex.colorSpace;
+  replacement.wrapS = tex.wrapS;
+  replacement.wrapT = tex.wrapT;
+  replacement.repeat.copy(tex.repeat);
+  replacement.offset.copy(tex.offset);
+  replacement.flipY = tex.flipY;
+  replacement.anisotropy = 1;
+  replacement.generateMipmaps = false;
+  replacement.minFilter = THREE.LinearFilter;
+  replacement.needsUpdate = true;
+  tex.dispose();
+  return replacement;
+}
+
+function optimizeModelForMobile(root: THREE.Group): void {
+  const handled = new WeakSet<THREE.Material>();
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats) {
+      if (!(m instanceof THREE.MeshStandardMaterial) || handled.has(m)) continue;
+      handled.add(m);
+      // Drop secondary 1K PBR maps on mobile to prevent iOS Jetsam / Android OOM kills
+      if (m.normalMap) {
+        m.normalMap.dispose();
+        m.normalMap = null;
+      }
+      if (m.roughnessMap) {
+        m.roughnessMap.dispose();
+        m.roughnessMap = null;
+        m.roughness = Math.max(m.roughness, 0.68);
+      }
+      if (m.metalnessMap) {
+        m.metalnessMap.dispose();
+        m.metalnessMap = null;
+      }
+      if (m.aoMap) {
+        m.aoMap.dispose();
+        m.aoMap = null;
+      }
+      if (m.bumpMap) {
+        m.bumpMap.dispose();
+        m.bumpMap = null;
+      }
+      if (m.map) {
+        m.map = downscaleTextureForMobile(m.map, 256);
+      }
+      if (m.emissiveMap) {
+        m.emissiveMap = downscaleTextureForMobile(m.emissiveMap, 256);
+      }
+      m.envMapIntensity = 0.72;
+      m.needsUpdate = true;
+    }
+  });
+}
+
 /** Load and cache a Poly Haven GLTF model prototype */
 function loadModelPrototype(id: string): Promise<THREE.Group> {
   if (!modelCache.has(id)) {
@@ -87,6 +186,9 @@ function loadModelPrototype(id: string): Promise<THREE.Group> {
               }
             }
           });
+          if (IS_MOBILE) {
+            optimizeModelForMobile(root);
+          }
           resolvedModels.set(id, root);
           resolve(root);
         },
@@ -155,6 +257,12 @@ export function attachModel(id: string, opts: PlaceModelOptions = {}): THREE.Gro
     return wrapper;
   }
 
+  // On mobile, defer interior GLTF loading until the user enters that specific house
+  if (IS_MOBILE) {
+    wrapper.userData.deferredModel = { id, opts };
+    return wrapper;
+  }
+
   loadModelPrototype(id)
     .then((proto) => mountClone(proto, wrapper, opts))
     .catch(() => {
@@ -164,12 +272,44 @@ export function attachModel(id: string, opts: PlaceModelOptions = {}): THREE.Gro
   return wrapper;
 }
 
-/** Preload all GLTF models and night HDRI in parallel batches before rendering the street */
+/** Lazily load and mount any deferred mobile GLTF wrappers inside `root` in small batches */
+export async function loadDeferredModelsIn(root: THREE.Object3D): Promise<boolean> {
+  const pending: Array<{ wrapper: THREE.Group; id: string; opts: PlaceModelOptions }> = [];
+  root.traverse((obj) => {
+    const def = obj.userData?.deferredModel as
+      | { id: string; opts: PlaceModelOptions }
+      | undefined;
+    if (def && obj instanceof THREE.Group) {
+      pending.push({ wrapper: obj, id: def.id, opts: def.opts });
+    }
+  });
+  if (pending.length === 0) return false;
+
+  const uniqueIds = Array.from(new Set(pending.map((p) => p.id)));
+  for (let i = 0; i < uniqueIds.length; i += 2) {
+    const batch = uniqueIds.slice(i, i + 2);
+    await Promise.all(batch.map((id) => loadModelPrototype(id).catch(() => undefined)));
+  }
+
+  let mountedAny = false;
+  for (const item of pending) {
+    const proto = resolvedModels.get(item.id);
+    if (proto && item.wrapper.userData.deferredModel) {
+      mountClone(proto, item.wrapper, item.opts);
+      delete item.wrapper.userData.deferredModel;
+      mountedAny = true;
+    }
+  }
+  return mountedAny;
+}
+
+/** Preload GLTF models (street-only on mobile to avoid OOM crashes) and night HDRI on desktop */
 export async function preloadAllAssets(
   pmrem: THREE.PMREMGenerator,
   onProgress?: (loaded: number, total: number, label: string) => void
 ): Promise<void> {
-  const total = PRELOAD_MODEL_IDS.length + 1;
+  const ids = IS_MOBILE ? MOBILE_STREET_MODEL_IDS : PRELOAD_MODEL_IDS;
+  const total = ids.length + (IS_MOBILE ? 0 : 1);
   let loaded = 0;
 
   const tick = (label: string) => {
@@ -177,14 +317,16 @@ export async function preloadAllAssets(
     onProgress?.(loaded, total, label);
   };
 
-  // Start night HDRI immediately
-  const hdriPromise = loadHDRI('night', pmrem)
-    .catch(() => undefined)
-    .finally(() => tick('night sky'));
+  // Skip heavy float HDRI download & PMREM conversion on mobile (RoomEnvironment handles IBL)
+  const hdriPromise = IS_MOBILE
+    ? Promise.resolve()
+    : loadHDRI('night', pmrem)
+        .catch(() => undefined)
+        .finally(() => tick('night sky'));
 
-  // Batch GLTFs in groups of 6 for fast parallel loading without saturating browser sockets
-  for (let i = 0; i < PRELOAD_MODEL_IDS.length; i += 6) {
-    const batch = PRELOAD_MODEL_IDS.slice(i, i + 6);
+  const batchSize = IS_MOBILE ? 2 : 6;
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const batch = ids.slice(i, i + batchSize);
     await Promise.all(
       batch.map((id) =>
         loadModelPrototype(id)
@@ -224,6 +366,7 @@ export function loadHDRI(
 
 const rawTextureCache = new Map<string, THREE.Texture>();
 const repeatTextureCache = new Map<string, THREE.Texture>();
+const rawTextureClones = new Map<string, THREE.Texture[]>();
 
 function getCachedTexture(
   id: string,
@@ -239,10 +382,31 @@ function getCachedTexture(
   const rawKey = `${id}:${channel}`;
   let base = rawTextureCache.get(rawKey);
   if (!base) {
-    base = texLoader.load(`${BASE}/textures/${id}/${channel}.jpg`);
+    base = texLoader.load(`${BASE}/textures/${id}/${channel}.jpg`, (loaded) => {
+      if (!IS_MOBILE) return;
+      const img = loaded.image as { width?: number; height?: number } | null;
+      if (!img || !img.width || !img.height) return;
+      if (Math.max(img.width, img.height) <= 512) return;
+      const canvas = downscaleImageToCanvas(img as CanvasImageSource, img.width, img.height, 512);
+      loaded.image = canvas;
+      loaded.generateMipmaps = false;
+      loaded.minFilter = THREE.LinearFilter;
+      loaded.anisotropy = 1;
+      loaded.needsUpdate = true;
+      const clones = rawTextureClones.get(rawKey);
+      if (clones) {
+        for (const c of clones) {
+          c.image = canvas;
+          c.generateMipmaps = false;
+          c.minFilter = THREE.LinearFilter;
+          c.anisotropy = 1;
+          c.needsUpdate = true;
+        }
+      }
+    });
     base.wrapS = THREE.RepeatWrapping;
     base.wrapT = THREE.RepeatWrapping;
-    base.anisotropy = 4;
+    base.anisotropy = IS_MOBILE ? 1 : 4;
     if (srgb) base.colorSpace = THREE.SRGBColorSpace;
     rawTextureCache.set(rawKey, base);
   }
@@ -251,9 +415,14 @@ function getCachedTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(rx, ry);
-  tex.anisotropy = 4;
+  tex.anisotropy = IS_MOBILE ? 1 : 4;
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
+  if (tex !== base) {
+    const list = rawTextureClones.get(rawKey) ?? [];
+    list.push(tex);
+    rawTextureClones.set(rawKey, list);
+  }
   repeatTextureCache.set(repeatKey, tex);
   return tex;
 }
@@ -281,6 +450,16 @@ export function createPolyHavenPBR(
   const ry = options.repeatY ?? 2;
 
   const map = getCachedTexture(id, 'Diffuse', rx, ry, true);
+  if (IS_MOBILE) {
+    // On mobile, load only downscaled Diffuse.jpg (~85 MB VRAM saved vs full normal+rough sets)
+    return new THREE.MeshStandardMaterial({
+      color: options.colorTint ? new THREE.Color(options.colorTint) : new THREE.Color('#ffffff'),
+      map,
+      roughness: options.roughness ?? 0.78,
+      metalness: 0.02,
+    });
+  }
+
   const normalMap = getCachedTexture(id, 'nor_gl', rx, ry, false);
   const roughnessMap = getCachedTexture(id, 'Rough', rx, ry, false);
 

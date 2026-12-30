@@ -1,10 +1,14 @@
 import * as THREE from 'three';
+import { IS_MOBILE } from './assets';
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const scale = IS_MOBILE && w >= 512 ? 0.5 : 1;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  return [canvas, canvas.getContext('2d')!];
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext('2d')!;
+  if (scale !== 1) ctx.scale(scale, scale);
+  return [canvas, ctx];
 }
 
 function finalize(
@@ -18,7 +22,7 @@ function finalize(
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = IS_MOBILE ? 1 : 8;
   tex.needsUpdate = true;
   return tex;
 }
@@ -134,7 +138,7 @@ export function createWoodPBR(
     cached = {
       map: finalize(cCol, repeatX, repeatY, true),
       bumpMap: finalize(cBmp, repeatX, repeatY, false),
-      roughnessMap: finalize(cRgh, repeatX, repeatY, false),
+      roughnessMap: IS_MOBILE ? undefined : finalize(cRgh, repeatX, repeatY, false),
     };
     proceduralTexCache.set(key, cached);
   }
@@ -144,7 +148,7 @@ export function createWoodPBR(
     bumpMap: cached.bumpMap,
     bumpScale: 0.032,
     roughnessMap: cached.roughnessMap,
-    roughness: 1.0,
+    roughness: IS_MOBILE ? roughnessBase : 1.0,
     metalness: 0.02,
   });
 }
