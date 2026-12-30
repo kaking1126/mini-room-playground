@@ -110,6 +110,14 @@ function getZoneCameraGoal(
   }
 }
 
+function computeResponsiveFov(aspect: number): number {
+  if (aspect >= 1.0) return 36;
+  const clamped = Math.max(aspect, 0.45);
+  const baseHalfTan = Math.tan(THREE.MathUtils.degToRad(36) / 2);
+  const targetRad = 2 * Math.atan(baseHalfTan * (1.06 / clamped));
+  return Math.min(62, Math.max(36, THREE.MathUtils.radToDeg(targetRad)));
+}
+
 function getCameraGoal(style: HousingStyle, mode: ViewMode): { pos: THREE.Vector3; target: THREE.Vector3 } {
   if (mode === 'street') {
     return {
@@ -163,6 +171,10 @@ export class RoomEngine {
   private isTransitioning = false;
 
   private pointerDownPos = { x: 0, y: 0 };
+  private activePointers = new Set<number>();
+  private hadMultiTouch = false;
+  private lampFlashTimer: number | null = null;
+  private orientationTimer: number | null = null;
   private originalEmissives = new Map<
     THREE.MeshStandardMaterial,
     { color: THREE.Color; intensity: number }
@@ -206,7 +218,8 @@ export class RoomEngine {
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 300);
+    const aspect = width / height;
+    this.camera = new THREE.PerspectiveCamera(computeResponsiveFov(aspect), aspect, 0.1, 300);
 
     const initGoal = getCameraGoal(initialStyle, 'street');
     this.camera.position.copy(initGoal.pos);
@@ -239,6 +252,11 @@ export class RoomEngine {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
+    this.controls.rotateSpeed = 0.85;
+    this.controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_ROTATE,
+    };
     this.controls.target.copy(initGoal.target);
     this.applyStreetConstraints();
 
@@ -278,11 +296,13 @@ export class RoomEngine {
     this.scene.add(this.hitProxyGroup);
 
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleOrientationChange);
     window.addEventListener('keydown', this.handleKeyDown);
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.handlePointerMove);
     el.addEventListener('pointerdown', this.handlePointerDown);
     el.addEventListener('pointerup', this.handlePointerUp);
+    el.addEventListener('pointercancel', this.handlePointerCancel);
     el.addEventListener('pointerleave', this.handlePointerLeave);
 
     // Preload ALL models and sky HDRIs BEFORE building & rendering the street
@@ -387,7 +407,7 @@ export class RoomEngine {
     this.controls.minAzimuthAngle = -Infinity;
     this.controls.maxAzimuthAngle = Infinity;
     this.controls.minDistance = 8.0;
-    this.controls.maxDistance = 36.0;
+    this.controls.maxDistance = this.camera.aspect < 0.85 ? 42.0 : 36.0;
   }
 
   private applyOverviewConstraints(): void {
@@ -396,7 +416,7 @@ export class RoomEngine {
     this.controls.minAzimuthAngle = -Infinity;
     this.controls.maxAzimuthAngle = Infinity;
     this.controls.minDistance = 5.5;
-    this.controls.maxDistance = 26.0;
+    this.controls.maxDistance = this.camera.aspect < 0.85 ? 30.0 : 26.0;
   }
 
   private applyFocusConstraints(): void {
@@ -916,6 +936,7 @@ export class RoomEngine {
   }
 
   private handlePointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return;
     if (this.focusedId) return;
 
     const now = performance.now();
@@ -988,13 +1009,35 @@ export class RoomEngine {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
+    this.activePointers.add(e.pointerId);
+    if (this.activePointers.size > 1) {
+      this.hadMultiTouch = true;
+      return;
+    }
+    this.hadMultiTouch = false;
     this.pointerDownPos = { x: e.clientX, y: e.clientY };
   };
 
+  private handlePointerCancel = (e: PointerEvent): void => {
+    this.activePointers.delete(e.pointerId);
+    if (this.activePointers.size === 0) {
+      this.hadMultiTouch = false;
+    }
+  };
+
   private handlePointerUp = (e: PointerEvent): void => {
+    this.activePointers.delete(e.pointerId);
+    if (this.hadMultiTouch) {
+      if (this.activePointers.size === 0) {
+        this.hadMultiTouch = false;
+      }
+      return;
+    }
+
     const dx = e.clientX - this.pointerDownPos.x;
     const dy = e.clientY - this.pointerDownPos.y;
-    if (Math.hypot(dx, dy) > 6) return;
+    const maxSlop = e.pointerType === 'touch' ? 16 : 6;
+    if (Math.hypot(dx, dy) > maxSlop) return;
 
     if (this.viewMode === 'street') {
       const rect = this.renderer.domElement.getBoundingClientRect();
@@ -1019,7 +1062,28 @@ export class RoomEngine {
         }
       }
 
-      // 2. Raycast against the 4 lightweight house Box3 proxies
+      // 2. Tap-to-flash streetlamps (especially helpful on touch devices without hover)
+      if (this.street && this.lampHitProxies.length > 0) {
+        const lampHits = this.raycaster.intersectObjects(
+          this.lampHitProxies.map((p) => p.mesh),
+          false
+        );
+        if (lampHits.length > 0) {
+          const found = this.lampHitProxies.find((p) => p.mesh === lampHits[0].object);
+          if (found) {
+            this.street.setHoveredLamp(found.lampIndex);
+            this.callbacks.onLampFlash?.();
+            if (this.lampFlashTimer !== null) window.clearTimeout(this.lampFlashTimer);
+            this.lampFlashTimer = window.setTimeout(() => {
+              this.lampFlashTimer = null;
+              if (!this.disposed) this.street?.setHoveredLamp(null);
+            }, 1400);
+            return;
+          }
+        }
+      }
+
+      // 3. Raycast against the 8 lightweight house Box3 proxies
       const houseHits = this.raycaster.intersectObjects(
         this.houseHitProxies.map((p) => p.mesh),
         false
@@ -1055,9 +1119,23 @@ export class RoomEngine {
   private handleResize = (): void => {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    this.camera.aspect = w / h;
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    this.camera.fov = computeResponsiveFov(aspect);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (!this.focusedId) {
+      if (this.viewMode === 'street') this.applyStreetConstraints();
+      else this.applyOverviewConstraints();
+    }
+  };
+
+  private handleOrientationChange = (): void => {
+    if (this.orientationTimer !== null) window.clearTimeout(this.orientationTimer);
+    this.orientationTimer = window.setTimeout(() => {
+      this.orientationTimer = null;
+      if (!this.disposed) this.handleResize();
+    }, 120);
   };
 
   private animate = (): void => {
@@ -1130,12 +1208,22 @@ export class RoomEngine {
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    if (this.lampFlashTimer !== null) {
+      window.clearTimeout(this.lampFlashTimer);
+      this.lampFlashTimer = null;
+    }
+    if (this.orientationTimer !== null) {
+      window.clearTimeout(this.orientationTimer);
+      this.orientationTimer = null;
+    }
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleOrientationChange);
     window.removeEventListener('keydown', this.handleKeyDown);
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this.handlePointerMove);
     el.removeEventListener('pointerdown', this.handlePointerDown);
     el.removeEventListener('pointerup', this.handlePointerUp);
+    el.removeEventListener('pointercancel', this.handlePointerCancel);
     el.removeEventListener('pointerleave', this.handlePointerLeave);
     this.houses.forEach((h) => disposeObject(h.root));
     this.houses.clear();

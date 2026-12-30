@@ -34,6 +34,10 @@ export class AmbientAudio {
     return this.ctx;
   }
 
+  public unlock(): void {
+    this.ensureContext();
+  }
+
   public setMode(next: AudioMode): void {
     if (next === this.mode) return;
     this.mode = next;

@@ -194,7 +194,10 @@ export default function App() {
   useEffect(() => {
     const audio = new AmbientAudio();
     audioRef.current = audio;
+    const handleFirstGesture = () => audio.unlock();
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true, passive: true });
     return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
       audio.dispose();
       audioRef.current = null;
     };

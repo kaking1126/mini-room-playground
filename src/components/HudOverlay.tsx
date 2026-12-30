@@ -15,6 +15,7 @@ import {
   Palette,
   Power,
   RefreshCw,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   VolumeX,
@@ -128,10 +129,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const miniGameKind = focusedItem ? getMiniGameForItem(focusedItem.id) : null;
   const [gameOpen, setGameOpen] = React.useState(false);
   const [perfOpen, setPerfOpen] = React.useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = React.useState(false);
 
   React.useEffect(() => {
     setGameOpen(false);
+    setMobileControlsOpen(false);
   }, [focusedItem?.id]);
+
+  React.useEffect(() => {
+    if (drawerOpen) setMobileControlsOpen(false);
+  }, [drawerOpen]);
 
   const discoveredCount = discoveredIds.size;
   const northStyles = STYLE_LIST.filter((s) => s.side === 'north');
@@ -189,7 +196,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
           <div className="env-bar hud-interactive">
             {/* View Mode: Street View / Inspect Inside */}
-            <div className="glass-panel seg-group" role="group" aria-label="View mode">
+            <div className="glass-panel seg-group view-mode-group" role="group" aria-label="View mode">
               <button
                 className={`icon-btn ${viewMode === 'street' ? 'active' : ''}`}
                 onClick={() => onSelectViewMode('street')}
@@ -208,77 +215,92 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               </button>
             </div>
 
-            {/* Weather across whole street */}
-            <div className="glass-panel seg-group" role="group" aria-label="Street weather">
-              <button
-                className={`icon-btn ${weather === 'clear' ? 'active' : ''}`}
-                onClick={() => onSelectWeather('clear')}
-                title="Clear night sky"
-              >
-                <Sun size={14} />
-              </button>
-              <button
-                className={`icon-btn ${weather === 'rain' ? 'active' : ''}`}
-                onClick={() => onSelectWeather('rain')}
-                title="Rain"
-              >
-                <CloudRain size={14} />
-              </button>
-              <button
-                className={`icon-btn ${weather === 'snow' ? 'active' : ''}`}
-                onClick={() => onSelectWeather('snow')}
-                title="Snow"
-              >
-                <CloudSnow size={14} />
-              </button>
-            </div>
-
-            {/* Background Audio Selector: Off / Fireplace / Music */}
-            <div className="glass-panel seg-group" role="group" aria-label="Background audio">
-              <button
-                className={`icon-btn ${audioMode === 'off' ? 'active' : ''}`}
-                onClick={() => onSelectAudio('off')}
-                title="Audio off"
-              >
-                <VolumeX size={14} />
-                <span>Off</span>
-              </button>
-              <button
-                className={`icon-btn ${audioMode === 'fireplace' ? 'active' : ''}`}
-                onClick={() => onSelectAudio('fireplace')}
-                title="Fireplace sound (plays only when zoomed into an indoor fireplace)"
-              >
-                <Flame size={14} />
-                <span>Fireplace</span>
-              </button>
-              <button
-                className={`icon-btn ${audioMode === 'music' ? 'active' : ''}`}
-                onClick={() => onSelectAudio('music')}
-                title="Cozy ambient music"
-              >
-                <Music size={14} />
-                <span>Music</span>
-              </button>
-            </div>
-
-            {/* Palette Swatches */}
-            <div className="glass-panel palette-group" role="group" aria-label="Color palette">
-              <Palette size={13} style={{ opacity: 0.72, marginRight: 2 }} />
-              {styleMeta.palettes.map((p) => (
+            <div className={`env-secondary-controls ${mobileControlsOpen ? 'open' : ''}`}>
+              {/* Weather across whole street */}
+              <div className="glass-panel seg-group" role="group" aria-label="Street weather">
                 <button
-                  key={p.id}
-                  className={`palette-swatch ${palette.id === p.id ? 'active' : ''}`}
-                  style={{ backgroundColor: p.swatch }}
-                  title={p.name}
-                  onClick={() => onSelectPalette(p)}
-                />
-              ))}
+                  className={`icon-btn ${weather === 'clear' ? 'active' : ''}`}
+                  onClick={() => onSelectWeather('clear')}
+                  title="Clear night sky"
+                >
+                  <Sun size={14} />
+                </button>
+                <button
+                  className={`icon-btn ${weather === 'rain' ? 'active' : ''}`}
+                  onClick={() => onSelectWeather('rain')}
+                  title="Rain"
+                >
+                  <CloudRain size={14} />
+                </button>
+                <button
+                  className={`icon-btn ${weather === 'snow' ? 'active' : ''}`}
+                  onClick={() => onSelectWeather('snow')}
+                  title="Snow"
+                >
+                  <CloudSnow size={14} />
+                </button>
+              </div>
+
+              {/* Background Audio Selector: Off / Fireplace / Music */}
+              <div className="glass-panel seg-group" role="group" aria-label="Background audio">
+                <button
+                  className={`icon-btn ${audioMode === 'off' ? 'active' : ''}`}
+                  onClick={() => onSelectAudio('off')}
+                  title="Audio off"
+                >
+                  <VolumeX size={14} />
+                  <span>Off</span>
+                </button>
+                <button
+                  className={`icon-btn ${audioMode === 'fireplace' ? 'active' : ''}`}
+                  onClick={() => onSelectAudio('fireplace')}
+                  title="Fireplace sound (plays only when zoomed into an indoor fireplace)"
+                >
+                  <Flame size={14} />
+                  <span>Fireplace</span>
+                </button>
+                <button
+                  className={`icon-btn ${audioMode === 'music' ? 'active' : ''}`}
+                  onClick={() => onSelectAudio('music')}
+                  title="Cozy ambient music"
+                >
+                  <Music size={14} />
+                  <span>Music</span>
+                </button>
+              </div>
+
+              {/* Palette Swatches */}
+              <div className="glass-panel palette-group" role="group" aria-label="Color palette">
+                <Palette size={13} style={{ opacity: 0.72, marginRight: 2 }} />
+                {styleMeta.palettes.map((p) => (
+                  <button
+                    key={p.id}
+                    className={`palette-swatch ${palette.id === p.id ? 'active' : ''}`}
+                    style={{ backgroundColor: p.swatch }}
+                    title={p.name}
+                    onClick={() => onSelectPalette(p)}
+                  />
+                ))}
+              </div>
             </div>
+
+            {/* Mobile Controls Toggle */}
+            <button
+              className={`drawer-toggle mobile-controls-toggle ${mobileControlsOpen ? 'active' : ''}`}
+              onClick={() => {
+                if (drawerOpen) onToggleDrawer();
+                setMobileControlsOpen((v) => !v);
+              }}
+              aria-label="Toggle controls"
+              aria-expanded={mobileControlsOpen}
+            >
+              <SlidersHorizontal size={14} />
+            </button>
 
             {/* Collapsible Item Discovery Drawer Toggle */}
             <button className="drawer-toggle" onClick={onToggleDrawer}>
               <Compass size={14} />
-              <span>Items ({items.length})</span>
+              <span className="drawer-toggle-label">Items ({items.length})</span>
             </button>
           </div>
         </div>
@@ -522,7 +544,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               <button
                 key={item.id}
                 className={`item-list-btn ${isFocused ? 'focused' : ''}`}
-                onClick={() => onFocusItem(item.id)}
+                onClick={() => {
+                  onFocusItem(item.id);
+                  if (window.innerWidth <= 780) onToggleDrawer();
+                }}
               >
                 <span className="item-list-emoji">{item.icon}</span>
                 <span className="item-list-name">

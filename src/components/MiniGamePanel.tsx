@@ -178,11 +178,14 @@ const PourGame: React.FC<{ onChime: (freq: number) => void; onScore?: (points: n
         <div style={{ display: 'flex', gap: 6 }}>
           <button
             className="action-primary mg-btn"
+            style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
+            onContextMenu={(e) => e.preventDefault()}
             onPointerDown={() => {
               setFill(0);
               setPouring(true);
             }}
             onPointerUp={stopPour}
+            onPointerCancel={stopPour}
             onPointerLeave={stopPour}
           >
             {pouring ? 'Release!' : 'Hold to Pour'}
