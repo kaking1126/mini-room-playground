@@ -539,8 +539,7 @@ export function buildChineseRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.92 + Math.sin(elapsed * 6.5) * 0.08;
-        light.intensity = active ? (focused ? 3.8 : 2.8) * flick : 0;
+        light.intensity = active ? (focused ? 3.8 : 2.8) : 0;
       },
     });
   }

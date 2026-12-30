@@ -321,8 +321,7 @@ export function buildFranceRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active) {
-        const flick = 0.92 + Math.sin(elapsed * 9) * 0.08;
-        light.intensity = active ? 2.0 * flick : 0;
+        light.intensity = active ? 2.0 : 0;
         strings.update(elapsed, active);
       },
     });
@@ -399,8 +398,7 @@ export function buildFranceRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const twinkle = 0.94 + Math.sin(elapsed * 5.0) * 0.06;
-        light.intensity = active ? (focused ? 3.8 : 3.0) * twinkle : 0;
+        light.intensity = active ? (focused ? 3.8 : 3.0) : 0;
       },
     });
   }
@@ -594,8 +592,7 @@ export function buildFranceRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.93 + Math.sin(elapsed * 6.2) * 0.07;
-        bedLight.intensity = active ? (focused ? 3.8 : 2.8) * flick : 0;
+        bedLight.intensity = active ? (focused ? 3.8 : 2.8) : 0;
       },
     });
   }

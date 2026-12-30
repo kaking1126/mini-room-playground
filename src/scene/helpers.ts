@@ -1441,14 +1441,8 @@ export function createRealisticFire(options: {
       embers.visible = level > 0.06;
       emberMat.opacity = level * (focused ? 1 : 0.82);
 
-      // Authentic multi-harmonic fireplace flash
-      const flicker =
-        0.78 +
-        Math.sin(elapsed * 11.4) * 0.13 +
-        Math.sin(elapsed * 23.7) * 0.09 +
-        Math.cos(elapsed * 6.3) * 0.08 +
-        Math.sin(elapsed * 37.1) * 0.04;
-      light.intensity = baseInt * level * flicker * (focused ? 1.32 : 1.0);
+      // Steady warm fireplace light (no flashing in rooms; flames & embers still animate)
+      light.intensity = baseInt * level * (focused ? 1.25 : 1.0);
     },
   };
 }

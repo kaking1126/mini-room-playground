@@ -279,8 +279,7 @@ export function buildKoreaRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.92 + Math.sin(elapsed * 6.0) * 0.08;
-        light.intensity = active ? (focused ? 3.5 : 2.6) * flick : 0;
+        light.intensity = active ? (focused ? 3.5 : 2.6) : 0;
       },
     });
   }
@@ -332,8 +331,7 @@ export function buildKoreaRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.94 + Math.sin(elapsed * 4.5) * 0.06;
-        loftLight.intensity = active ? (focused ? 3.5 : 2.6) * flick : 0;
+        loftLight.intensity = active ? (focused ? 3.5 : 2.6) : 0;
       },
     });
   }

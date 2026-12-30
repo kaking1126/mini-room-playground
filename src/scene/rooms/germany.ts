@@ -281,8 +281,7 @@ export function buildGermanyRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.94 + Math.sin(elapsed * 5.0) * 0.06;
-        loftLight.intensity = active ? (focused ? 3.6 : 2.6) * flick : 0;
+        loftLight.intensity = active ? (focused ? 3.6 : 2.6) : 0;
       },
     });
   }

@@ -644,14 +644,15 @@ export class RoomEngine {
     const insideMode = this.viewMode === 'inside' || this.focusedId !== null;
     const activeAnchors = this.houseAnchors.get(this.currentStyle) ?? [];
 
-    // Rank active house anchors by live effective intensity (boosting focused item)
+    // Rank active house anchors by STATIC baseIntensity + focus boost (zero frame-to-frame slot swapping!)
     const rankedHouse = activeAnchors
-      .map((a) => {
-        const live = Math.max(0, a.source.intensity);
-        const boost = this.focusedId && a.ownerItemId === this.focusedId ? 1.8 : 1.0;
-        return { a, score: live * boost, live };
+      .map((a, idx) => {
+        const isActive = a.source.intensity > 0.005;
+        const focusBoost = this.focusedId && a.ownerItemId === this.focusedId ? 100 : 0;
+        return { a, idx, score: isActive ? focusBoost + a.baseIntensity : -1 };
       })
-      .sort((x, y) => y.score - x.score);
+      .filter((x) => x.score >= 0)
+      .sort((x, y) => y.score - x.score || x.idx - y.idx);
 
     const assign = (slot: number, anchor: LightAnchor | undefined) => {
       const pl = this.lightPool[slot];
@@ -667,24 +668,28 @@ export class RoomEngine {
       pl.decay = anchor.source.decay;
     };
 
-    // Slots 0, 1, 2: active house top 3 anchors
+    // Slots 0, 1, 2: active house top 3 anchors (stable order, steady lighting)
     assign(0, rankedHouse[0]?.a);
     assign(1, rankedHouse[1]?.a);
     assign(2, rankedHouse[2]?.a);
 
-    // Slot 3: hovered/nearest streetlamp in street mode (2D distance), or 4th active house light inside
+    // Slot 3: locked to hovered streetlamp when flashing, else nearest active lamp by 2D distance
     if (!insideMode && this.lampAnchors.length > 0) {
-      const placement = HOUSE_PLACEMENTS[this.currentStyle];
+      const hoveredIdx = this.street?.getHoveredLamp() ?? null;
       let chosen: LightAnchor | undefined;
-      let bestScore = -Infinity;
-      for (const la of this.lampAnchors) {
-        if (la.source.intensity <= 0.005) continue;
-        const dist = Math.hypot(la.worldPos.x - placement.x, la.worldPos.z - placement.z);
-        const flashBoost = la.source.intensity > la.baseIntensity * 1.15 ? 100 : 0;
-        const score = flashBoost + la.source.intensity * 2.0 - dist * 0.25;
-        if (score > bestScore) {
-          bestScore = score;
-          chosen = la;
+      if (hoveredIdx !== null) {
+        chosen = this.lampAnchors.find((la) => la.lampIndex === hoveredIdx);
+      }
+      if (!chosen) {
+        const placement = HOUSE_PLACEMENTS[this.currentStyle];
+        let bestDist = Infinity;
+        for (const la of this.lampAnchors) {
+          if (la.source.intensity <= 0.005) continue;
+          const dist = Math.hypot(la.worldPos.x - placement.x, la.worldPos.z - placement.z);
+          if (dist < bestDist) {
+            bestDist = dist;
+            chosen = la;
+          }
         }
       }
       assign(3, chosen);

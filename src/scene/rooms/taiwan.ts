@@ -250,8 +250,7 @@ export function buildTaiwanRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.92 + Math.sin(elapsed * 5.8) * 0.08;
-        light.intensity = active ? (focused ? 3.4 : 2.4) * flick : 0;
+        light.intensity = active ? (focused ? 3.4 : 2.4) : 0;
       },
     });
   }
@@ -299,8 +298,7 @@ export function buildTaiwanRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.93 + Math.sin(elapsed * 4.8) * 0.07;
-        loftLight.intensity = active ? (focused ? 3.8 : 2.8) * flick : 0;
+        loftLight.intensity = active ? (focused ? 3.8 : 2.8) : 0;
       },
     });
   }

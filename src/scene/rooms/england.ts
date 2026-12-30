@@ -248,8 +248,7 @@ export function buildEnglandRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.92 + Math.sin(elapsed * 8.0) * 0.08;
-        gardenLight.intensity = active ? (focused ? 3.2 : 2.2) * flick : 0;
+        gardenLight.intensity = active ? (focused ? 3.2 : 2.2) : 0;
       },
     });
   }
@@ -299,8 +298,7 @@ export function buildEnglandRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.94 + Math.sin(elapsed * 5.2) * 0.06;
-        bedLight.intensity = active ? (focused ? 3.6 : 2.6) * flick : 0;
+        bedLight.intensity = active ? (focused ? 3.6 : 2.6) : 0;
       },
     });
   }

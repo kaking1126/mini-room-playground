@@ -524,9 +524,8 @@ export function buildAmericanRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active) {
-        const pulse = 0.92 + Math.sin(elapsed * 4.5) * 0.08;
-        neonMat.emissiveIntensity = active ? 1.95 * pulse : 0.08;
-        neonLight.intensity = active ? 1.6 * pulse : 0;
+        neonMat.emissiveIntensity = active ? 1.95 : 0.08;
+        neonLight.intensity = active ? 1.6 : 0;
       },
     });
   }

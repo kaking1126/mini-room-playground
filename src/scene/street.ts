@@ -11,6 +11,7 @@ export interface StreetEnvironmentHandle {
   lampGroups: THREE.Group[];
   flashCarHonk: (carIndex: number) => void;
   setHoveredLamp: (lampIndex: number | null) => void;
+  getHoveredLamp: () => number | null;
   update: (
     elapsed: number,
     timeOfDay: TimeOfDay,
@@ -588,6 +589,9 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
     setHoveredLamp(lampIndex: number | null) {
       hoveredLampIndex = lampIndex;
     },
+    getHoveredLamp() {
+      return hoveredLampIndex;
+    },
     update(elapsed, _timeOfDay, weather, activeHouseX = -21, isInside = false) {
       const dt = Math.min(Math.max(elapsed - lastElapsed, 0), 0.05);
       lastElapsed = elapsed;
@@ -612,14 +616,14 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
         }
       });
 
-      const flicker = 0.96 + Math.sin(elapsed * 2.4) * 0.04;
+      // Only the hovered/tapped streetlamp flashes; all other lamps stay steady
       lampLights.forEach((l, i) => {
         const isHovered = hoveredLampIndex === i;
         if (isHovered) {
           const strobe = Math.sin(elapsed * 28) > 0 ? 1 : 0.08;
           l.intensity = 10.5 * strobe;
         } else {
-          l.intensity = !isInside && (i === nearestNorthIdx || i === nearestSouthIdx) ? 6.2 * flicker : 0;
+          l.intensity = !isInside && (i === nearestNorthIdx || i === nearestSouthIdx) ? 6.2 : 0;
         }
       });
       lampBulbs.forEach((b, i) => {
@@ -627,7 +631,7 @@ export function createStreetEnvironment(): StreetEnvironmentHandle {
           const strobe = Math.sin(elapsed * 28) > 0 ? 4.2 : 0.25;
           b.emissiveIntensity = strobe;
         } else {
-          b.emissiveIntensity = 2.1 * flicker;
+          b.emissiveIntensity = 2.1;
         }
       });
 

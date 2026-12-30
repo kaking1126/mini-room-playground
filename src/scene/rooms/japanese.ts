@@ -373,8 +373,7 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.9 + Math.sin(elapsed * 7.2) * 0.1;
-        light.intensity = active ? (focused ? 3.8 : 2.8) * flick : 0;
+        light.intensity = active ? (focused ? 3.8 : 2.8) : 0;
       },
     });
   }
@@ -522,9 +521,8 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const pulse = 0.95 + Math.sin(elapsed * 3.8) * 0.05;
-        shadeMat.emissiveIntensity = active ? (focused ? 2.1 : 1.55) * pulse : 0.05;
-        light.intensity = active ? (focused ? 3.0 : 2.2) * pulse : 0;
+        shadeMat.emissiveIntensity = active ? (focused ? 2.1 : 1.55) : 0.05;
+        light.intensity = active ? (focused ? 3.0 : 2.2) : 0;
       },
     });
   }
@@ -690,8 +688,7 @@ export function buildJapaneseRoom(palette: PalettePreset): RoomBuildResult {
       group: g,
       hitObjects: [g],
       update(_dt, elapsed, active, focused) {
-        const flick = 0.94 + Math.sin(elapsed * 4.5) * 0.06;
-        loftLight.intensity = active ? (focused ? 3.8 : 2.8) * flick : 0;
+        loftLight.intensity = active ? (focused ? 3.8 : 2.8) : 0;
       },
     });
   }
